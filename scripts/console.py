@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive operations console for LiveTokens."""
+"""Interactive operations console for LLM Lan Server."""
 
 from __future__ import annotations
 
@@ -182,7 +182,7 @@ def print_status() -> None:
     server_up = server_up or backend_health is not None
     api_up = api_up or health is not None
 
-    print(f"\nLiveTokens Console v{CONSOLE_VERSION} — status")
+    print(f"\nLLM Lan Server Console v{CONSOLE_VERSION} — status")
     print("─" * 64)
     backend = state.get("BACKEND") or (backend_health or {}).get("service", "backend")
     backend_pid = server_pid
@@ -285,9 +285,9 @@ def choose_runtime() -> str | None:
     if len(runtimes) == 1:
         return runtimes[0]
     labels = {
-        "llama.cpp": "llama.cpp (LiveTokens backend)",
-        "splash": "Splash (through LiveTokens API)",
-        "mirai": "mirai/uzu (through LiveTokens API)",
+        "llama.cpp": "llama.cpp (LLM Lan Server backend)",
+        "splash": "Splash (through LLM Lan Server API)",
+        "mirai": "mirai/uzu (through LLM Lan Server API)",
     }
     print("\nInference runtime")
     for index, runtime in enumerate(runtimes, 1):
@@ -752,7 +752,7 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "proxy":
         return start_proxy()
     while True:
-        print(f"\nLiveTokens Console v{CONSOLE_VERSION}")
+        print(f"\nLLM Lan Server Console v{CONSOLE_VERSION}")
         print("1. Start services / select runtime and model")
         print("2. Stop services")
         print("3. Status and client configuration")

@@ -15,7 +15,7 @@ LOG_FILE="$PROJECT_DIR/logs/api.log"
 mkdir -p "$PROJECT_DIR/logs"
 
 if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-    echo "LiveTokens API already running (PID $(cat "$PID_FILE"))."
+    echo "LLM Lan Server API already running (PID $(cat "$PID_FILE"))."
     exit 0
 fi
 rm -f "$PID_FILE"
@@ -30,7 +30,7 @@ port_in_use() {
 }
 
 if port_in_use "$PORT"; then
-    echo "Error: port $PORT is already occupied by a process not owned by this LiveTokens instance." >&2
+    echo "Error: port $PORT is already occupied by a process not owned by this LLM Lan Server instance." >&2
     exit 1
 fi
 PYTHON="$PROJECT_DIR/.venv/bin/python"
@@ -42,10 +42,10 @@ PID=$!
 echo "$PID" > "$PID_FILE"
 sleep 0.5
 if ! kill -0 "$PID" 2>/dev/null; then
-    echo "Error: LiveTokens API failed to start. Last log lines:" >&2
+    echo "Error: LLM Lan Server API failed to start. Last log lines:" >&2
     tail -n 20 "$LOG_FILE" >&2 || true
     rm -f "$PID_FILE"
     exit 1
 fi
-echo "LiveTokens API started in background (PID $(cat "$PID_FILE")) on $HOST:$PORT."
+echo "LLM Lan Server API started in background (PID $(cat "$PID_FILE")) on $HOST:$PORT."
 echo "Log: $LOG_FILE"

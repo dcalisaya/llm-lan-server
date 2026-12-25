@@ -99,10 +99,10 @@ fi
 
 if [ -z "$PID" ]; then
     if port_in_use; then
-            echo "Error: port $PORT is occupied, but its process is not a verified LiveTokens backend." >&2
+            echo "Error: port $PORT is occupied, but its process is not a verified LLM Lan Server backend." >&2
         exit 1
     fi
-    echo "No LiveTokens $BACKEND process found on port $PORT."
+    echo "No LLM Lan Server $BACKEND process found on port $PORT."
 else
     echo "Stopping $BACKEND server (PID $PID) on port $PORT..."
     kill -TERM "$PID"

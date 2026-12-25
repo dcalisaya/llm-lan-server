@@ -180,7 +180,7 @@ print_server_summary() {
     echo "  Vision: $([ "$VISION" = true ] && echo on || echo off) | mmproj: $([ -n "$MMPROJ" ] && echo "$MMPROJ" || echo 'disabled')"
     echo "  Backend: http://$HOST:$PORT/v1"
     echo "  Public:  http://127.0.0.1:$API_PORT/v1 (after API proxy starts)"
-    echo "  Client:  provider=livetokens model=livetokens/$MODEL_ALIAS"
+    echo "  Client:  provider=llm-lan-server model=llm-lan-server/$MODEL_ALIAS"
     echo ""
 }
 

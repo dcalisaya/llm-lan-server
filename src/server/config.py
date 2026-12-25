@@ -1,4 +1,4 @@
-"""Configuration loader for LiveTokens.
+"""Configuration loader for LLM Lan Server.
 
 Loads and merges settings from YAML config files and environment variables.
 """

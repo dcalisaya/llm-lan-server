@@ -1,4 +1,4 @@
-"""Structured logging setup for LiveTokens."""
+"""Structured logging setup for LLM Lan Server."""
 
 import logging
 import sys
@@ -7,7 +7,7 @@ from pathlib import Path
 from .config import get_logging_config
 
 
-def setup_logging(name: str = "livetokens") -> logging.Logger:
+def setup_logging(name: str = "llm_lan_server") -> logging.Logger:
     """Configure and return a logger with console and file handlers."""
     cfg = get_logging_config()
     level = getattr(logging, cfg.get("level", "INFO").upper(), logging.INFO)

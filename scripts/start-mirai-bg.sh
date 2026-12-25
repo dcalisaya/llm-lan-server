@@ -48,7 +48,7 @@ port_in_use() {
 }
 
 if port_in_use "$PORT"; then
-    echo "Error: port $PORT is already occupied by a process not owned by LiveTokens." >&2
+    echo "Error: port $PORT is already occupied by a process not owned by LLM Lan Server." >&2
     exit 1
 fi
 
@@ -85,5 +85,5 @@ fi
 echo "mirai started in background (PID $PID) on $HOST:$PORT."
 echo "  Model:   $MODEL_DIR"
 echo "  Context: auto (engine-managed; prefix cache enabled)"
-echo "  Public API: configured LiveTokens proxy on port ${API_PORT:-8082}"
+echo "  Public API: configured LLM Lan Server proxy on port ${API_PORT:-8082}"
 echo "Log: $LOG_FILE"

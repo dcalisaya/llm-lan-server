@@ -1,12 +1,12 @@
 [package]
-name = "livetokens-recommend"
+name = "llm-lan-server-recommend"
 version = "0.1.0"
 edition = "2021"
 description = "Hardware-aware local inference recommendations"
 license = "Apache-2.0"
 
 [[bin]]
-name = "livetokens-recommend"
+name = "llm-lan-server-recommend"
 path = "src/main.rs"
 
 [dependencies]

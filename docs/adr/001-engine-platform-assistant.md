@@ -6,7 +6,7 @@
 
 ## Contexto
 
-El proxy de LiveTokens ya ofrece un contrato OpenAI compatible y puede reenviar
+El proxy de LLM Lan Server ya ofrece un contrato OpenAI compatible y puede reenviar
 solicitudes al modelo activo sin acoplar al cliente con un backend particular.
 La instalación todavía no aprovecha esa separación: `scripts/setup.sh` compila
 llama.cpp desde el código fuente aunque haya una instalación utilizable de

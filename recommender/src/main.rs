@@ -60,7 +60,7 @@ fn main() {
             "--platform" if i + 1 < args.len() => { platform_override = Some(args[i + 1].clone()); i += 1; },
             "--profiles" if i + 1 < args.len() => { catalog_path = args[i + 1].clone(); i += 1; },
             "--json" => json = true,
-            "--help" | "-h" => { println!("Usage: livetokens-recommend [--memory-gib N] [--platform macos-apple-silicon|linux] [--profiles FILE] [--json]"); return; },
+            "--help" | "-h" => { println!("Usage: llm-lan-server-recommend [--memory-gib N] [--platform macos-apple-silicon|linux] [--profiles FILE] [--json]"); return; },
             other => { eprintln!("Unknown option: {other}"); std::process::exit(2); }
         }
         i += 1;

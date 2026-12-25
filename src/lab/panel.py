@@ -27,7 +27,7 @@ def index():
 @app.get("/api/diagnostics")
 def diagnostics():
     hardware = detect_hardware(PROJECT_DIR)
-    binary = PROJECT_DIR / "recommender/target/release/livetokens-recommend"
+    binary = PROJECT_DIR / "recommender/target/release/llm-lan-server-recommend"
     recommendation = None
     if binary.is_file():
         try:
@@ -46,7 +46,7 @@ def diagnostics():
 
 
 def main():
-    print("Panel de LiveTokens: http://127.0.0.1:8090", flush=True)
+    print("LLM Lan Server · Lab: http://127.0.0.1:8090", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=8090)
 
 

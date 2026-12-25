@@ -39,7 +39,7 @@ wait_for_stop() {
 }
 
 # Recover a missing or stale PID file only when the listener's working
-# directory identifies this LiveTokens checkout. Never kill an arbitrary
+# directory identifies this LLM Lan Server checkout. Never kill an arbitrary
 # process merely because it owns the configured port.
 if [ -n "$PID" ] && ! kill -0 "$PID" 2>/dev/null; then
     PID=""
@@ -54,10 +54,10 @@ fi
 
 if [ -z "$PID" ]; then
     if port_in_use; then
-        echo "Error: port $PORT is occupied, but its process is not a verified LiveTokens API." >&2
+        echo "Error: port $PORT is occupied, but its process is not a verified LLM Lan Server API." >&2
         exit 1
     fi
-    echo "No LiveTokens API found on port $PORT."
+    echo "No LLM Lan Server API found on port $PORT."
     rm -f "$PID_FILE"
     exit 0
 fi
@@ -72,7 +72,7 @@ if ! kill -0 "$PID" 2>/dev/null; then
     exit 0
 fi
 
-echo "Stopping LiveTokens API (PID $PID) on port $PORT..."
+echo "Stopping LLM Lan Server API (PID $PID) on port $PORT..."
 kill -TERM "$PID"
 if wait_for_stop; then
     echo "✓ Stopped."

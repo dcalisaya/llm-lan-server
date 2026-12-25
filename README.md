@@ -1,6 +1,6 @@
-# LiveTokens Community
+# LLM Lan Server
 
-LiveTokens Community es una plataforma local de inferencia para macOS y Linux.
+LLM Lan Server es una plataforma local de inferencia para macOS y Linux.
 Incluye un proxy compatible con OpenAI, un Lab de hardware y un recomendador
 Rust para equipos modestos y de gama media. Los servicios usan loopback por
 defecto. El repositorio no incluye pesos de modelos.

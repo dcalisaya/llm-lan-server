@@ -1,1 +1,1 @@
-# LiveTokens — Local LLM services for coding and benchmarking.
+# LLM Lan Server — local inference services.

@@ -21,7 +21,7 @@ from .config import (
 )
 from .logging_config import setup_logging
 
-logger = setup_logging("livetokens.api")
+logger = setup_logging("llm_lan_server.api")
 RUNTIME_SCHEMA_VERSION = 1
 MODEL_CATALOG_TTL = 2.0
 
@@ -168,7 +168,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="LiveTokens API",
+    title="LLM Lan Server API",
     description="OpenAI-compatible proxy for local inference models",
     version="0.1.0",
     lifespan=lifespan,
@@ -316,7 +316,7 @@ async def v1_models():
         )
     except (httpx.RequestError, httpx.HTTPStatusError, ValueError, TypeError):
         # Preserve Splash's actual model ID and context through the public
-        # LiveTokens API instead of substituting the llama.cpp registry entry.
+        # LLM Lan Server API instead of substituting the llama.cpp registry entry.
         try:
             splash_resp = await app.state.http.get("/v1/models")
             splash_resp.raise_for_status()

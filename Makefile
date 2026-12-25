@@ -12,7 +12,7 @@ setup-local: ## Prepare the proxy and model registry without building llama.cpp
 	@bash scripts/setup.sh --proxy-only
 
 lab: ## Serve the local hardware and runtime diagnostics panel
-	@if [ ! -x .venv/bin/python ]; then printf '%s\n' 'Ejecuta make setup-local para preparar LiveTokens.'; exit 1; fi
+	@if [ ! -x .venv/bin/python ]; then printf '%s\n' 'Ejecuta make setup-local para preparar LLM Lan Server.'; exit 1; fi
 	@if command -v cargo >/dev/null 2>&1; then cargo build --release --manifest-path recommender/Cargo.toml; else printf '%s\n' 'Rust/cargo no está instalado; el Lab abrirá sin recomendaciones. Instala Rust para habilitarlas.'; fi
 	@.venv/bin/python -m src.lab.panel
 
@@ -20,7 +20,7 @@ recommend: ## Recommend a model and runtime for this machine
 	@cargo run --release --quiet --manifest-path recommender/Cargo.toml -- --profiles profiles/hardware.json $(ARGS)
 
 start: ## Start a local model with guided defaults
-	@if [ ! -x .venv/bin/python ]; then printf '%s\n' 'Ejecuta make setup-local para preparar LiveTokens.'; exit 1; fi
+	@if [ ! -x .venv/bin/python ]; then printf '%s\n' 'Ejecuta make setup-local para preparar LLM Lan Server.'; exit 1; fi
 	@.venv/bin/python scripts/console.py start
 
 server: ## Start llama.cpp server with active model
@@ -29,10 +29,10 @@ server: ## Start llama.cpp server with active model
 server-bg: ## Start llama.cpp in background
 	@MODEL_NAME="$(MODEL)" CONTEXT_PROFILE="$(CONTEXT_PROFILE)" bash scripts/start-server-bg.sh
 
-splash-bg: ## Start Splash as the inference backend behind the LiveTokens API
+splash-bg: ## Start Splash as the inference backend behind the LLM Lan Server API
 	@SPLASH_MODEL="$(SPLASH_MODEL)" SPLASH_SERVED_MODEL_NAMES="$(SPLASH_SERVED_MODEL_NAMES)" SPLASH_CONTEXT_SIZE="$(SPLASH_CONTEXT_SIZE)" SPLASH_CONTEXT_PROFILE="$(SPLASH_CONTEXT_PROFILE)" SPLASH_EXPERT_MEMORY="$(SPLASH_EXPERT_MEMORY)" SPLASH_LANGUAGE_ONLY="$(SPLASH_LANGUAGE_ONLY)" SPLASH_MAX_MEMORY="$(SPLASH_MAX_MEMORY)" SPLASH_MAX_CONCURRENT_REQUESTS="$(SPLASH_MAX_CONCURRENT_REQUESTS)" SPLASH_KV_FORMAT="$(SPLASH_KV_FORMAT)" bash scripts/start-splash-bg.sh
 
-mirai-bg: ## Start mirai (uzu) as the inference backend behind the LiveTokens API
+mirai-bg: ## Start mirai (uzu) as the inference backend behind the LLM Lan Server API
 	@MIRAI_MODEL="$(MIRAI_MODEL)" MIRAI_SERVED_MODEL_NAME="$(MIRAI_SERVED_MODEL_NAME)" MIRAI_CONTEXT_PROFILE="$(MIRAI_CONTEXT_PROFILE)" bash scripts/start-mirai-bg.sh
 
 models: ## List configured models and local availability
