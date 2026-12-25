@@ -18,7 +18,7 @@ block, so "SMOKE PASSED" is only printed once the backend is healthy again. The
 backend is never started implicitly when it was already stopped.
 
 Everything the test asserts on goes through small pure helpers so the logic can
-be unit-tested without a running server (see tests/test_smoke_helpers.py).
+be unit-tested without a running server (see tests/test_helpers.py).
 """
 import argparse
 import json
