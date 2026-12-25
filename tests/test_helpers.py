@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import subprocess
 
 import pytest
@@ -110,6 +111,33 @@ def test_api_host_guard_rejects_public_bind_without_key():
     )
     assert result.returncode != 0
     assert "LIVETOKENS_API_KEY is required" in result.stderr
+
+
+def test_download_model_optional_destination_name(tmp_path):
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_hf = fake_bin / "hf"
+    fake_hf.write_text(
+        "#!/usr/bin/env bash\nset -euo pipefail\n"
+        "mkdir -p \"$5\"\nprintf 'fake-weights' > \"$5/$3\"\n"
+    )
+    fake_hf.chmod(0o755)
+    destination_name = f".test-mmproj-{tmp_path.name}.gguf"
+    target = Path(status.ROOT) / "models" / destination_name
+    result = subprocess.run(
+        [
+            "bash", "scripts/download-model.sh", "example/repo",
+            "mmproj-model-f16.gguf", destination_name,
+        ],
+        env={**os.environ, "PATH": f"{fake_bin}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+    )
+    try:
+        assert result.returncode == 0, result.stderr
+        assert target.read_bytes() == b"fake-weights"
+    finally:
+        target.unlink(missing_ok=True)
 
 
 def test_start_server_dry_run_does_not_require_binary_or_model():

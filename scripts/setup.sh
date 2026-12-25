@@ -76,5 +76,5 @@ fi
 
 echo ""
 echo "✓ Setup complete."
-echo "  Next: download a model with  bash scripts/download-model.sh <hugging-face-repo> <filename>"
+echo "  Next: bash scripts/download-model.sh <repo> <filename> [destination-name]"
 echo "  Then: make server && make api"

@@ -5,7 +5,7 @@
 Ejecuta `make setup-local` para crear el entorno Python y una copia local de `config/models.yaml.example`. Instala Rust/Cargo para el recomendador. Descarga un archivo concreto del repositorio del modelo con:
 
 ```sh
-bash scripts/download-model.sh <hugging-face-repo> <filename>
+bash scripts/download-model.sh <hugging-face-repo> <filename> [destination-name]
 ```
 
 El script requiere la CLI `hf` (`python3 -m pip install -U huggingface_hub`). Revisa la procedencia y declara la ruta exacta en el registro ignorado. La primera ejecución de un motor puede ocupar memoria y almacenamiento importantes.
