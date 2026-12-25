@@ -1,0 +1,80 @@
+# Copy this file to config/models.yaml and set path to a model you already have.
+# Model weights are not downloaded automatically.
+models:
+  qwen3-4b-q4km:
+    runtime: llama.cpp
+    path: models/qwen3-4b-q4_k_m.gguf
+    alias: qwen3-4b-q4km
+    vision: false
+    source: Qwen/Qwen3-4B-GGUF
+    quantization: Q4_K_M
+    description: "4B instruct model for machines with about 8 GB RAM"
+    ctx_size: 4096
+    output_tokens: 2048
+
+  qwen3-4b-q3km:
+    runtime: llama.cpp
+    path: models/qwen3-4b-q3_k_m.gguf
+    alias: qwen3-4b-q3km
+    vision: false
+    source: Qwen/Qwen3-4B-GGUF
+    quantization: Q3_K_M
+    description: "4B instruct model with a lower-bit quantization for tight memory budgets"
+    ctx_size: 4096
+    output_tokens: 2048
+
+  qwen3-8b-q4km:
+    runtime: llama.cpp
+    path: models/qwen3-8b-q4_k_m.gguf
+    alias: qwen3-8b-q4km
+    vision: false
+    source: Qwen/Qwen3-8B-GGUF
+    quantization: Q4_K_M
+    description: "8B instruct model for 12 GiB class machines"
+    ctx_size: 8192
+    output_tokens: 2048
+
+  qwen3-8b-q5km:
+    runtime: llama.cpp
+    path: models/qwen3-8b-q5_k_m.gguf
+    alias: qwen3-8b-q5km
+    vision: false
+    source: Qwen/Qwen3-8B-GGUF
+    quantization: Q5_K_M
+    description: "8B Q5 model for 16 GiB class machines"
+    ctx_size: 16384
+    output_tokens: 2048
+
+  qwen3-14b-q4km:
+    runtime: llama.cpp
+    path: models/qwen3-14b-q4_k_m.gguf
+    alias: qwen3-14b-q4km
+    vision: false
+    source: Qwen/Qwen3-14B-GGUF
+    quantization: Q4_K_M
+    description: "14B Q4 model; tune context to available memory"
+    ctx_size: 8192
+    output_tokens: 2048
+
+  qwen3-14b-q5km:
+    runtime: llama.cpp
+    path: models/qwen3-14b-q5_k_m.gguf
+    alias: qwen3-14b-q5km
+    vision: false
+    source: Qwen/Qwen3-14B-GGUF
+    quantization: Q5_K_M
+    description: "14B Q5 model for larger memory systems"
+    ctx_size: 16384
+    output_tokens: 2048
+
+  qwen3-30b-q4km:
+    runtime: llama.cpp
+    path: models/qwen3-30b-a3b-q4_k_m.gguf
+    alias: qwen3-30b-q4km
+    vision: false
+    source: Qwen/Qwen3-30B-A3B-GGUF
+    quantization: Q4_K_M
+    description: "30B MoE class model; verify the exact repository and artifact"
+    ctx_size: 16384
+    output_tokens: 2048
+

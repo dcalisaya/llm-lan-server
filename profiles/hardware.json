@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "profiles": [
+    {
+      "id": "8gb",
+      "label": "8 GB",
+      "min_memory_gib": 6,
+      "max_memory_gib": 10,
+      "system_reserve_gib": 2.5,
+      "candidates": [
+        {"model_key":"qwen3-4b-q4km","label":"4B Q4_K_M","weights_gib":2.8,"runtime_overhead_gib":0.8,"kv_cache_gib":0.8,"context_tokens":4096,"runtime":"llama.cpp"},
+        {"model_key":"qwen3-4b-q3km","label":"4B Q3_K_M","weights_gib":2.3,"runtime_overhead_gib":0.7,"kv_cache_gib":0.6,"context_tokens":4096,"runtime":"llama.cpp"}
+      ]
+    },
+    {
+      "id": "12gb",
+      "label": "12 GB",
+      "min_memory_gib": 10,
+      "max_memory_gib": 14,
+      "system_reserve_gib": 3.0,
+      "candidates": [
+        {"model_key":"qwen3-8b-q4km","label":"8B Q4_K_M","weights_gib":5.2,"runtime_overhead_gib":1.0,"kv_cache_gib":1.0,"context_tokens":8192,"runtime":"llama.cpp"},
+        {"model_key":"qwen3-4b-q4km","label":"4B Q4_K_M · contexto 8K","weights_gib":2.8,"runtime_overhead_gib":0.8,"kv_cache_gib":1.0,"context_tokens":8192,"runtime":"llama.cpp"}
+      ]
+    },
+    {
+      "id": "16gb",
+      "label": "16 GB",
+      "min_memory_gib": 14,
+      "max_memory_gib": 24,
+      "system_reserve_gib": 3.5,
+      "candidates": [
+        {"model_key":"qwen3-14b-q4km","label":"14B Q4_K_M","weights_gib":9.2,"runtime_overhead_gib":1.3,"kv_cache_gib":1.4,"context_tokens":8192,"runtime":"llama.cpp"},
+        {"model_key":"qwen3-8b-q5km","label":"8B Q5_K_M","weights_gib":6.0,"runtime_overhead_gib":1.0,"kv_cache_gib":1.2,"context_tokens":16384,"runtime":"llama.cpp"}
+      ]
+    },
+    {
+      "id": "32gb-plus",
+      "label": "32 GB or more",
+      "min_memory_gib": 24,
+      "max_memory_gib": 4096,
+      "system_reserve_gib": 5.0,
+      "candidates": [
+        {"model_key":"qwen3-30b-q4km","label":"30B Q4_K_M","weights_gib":18.0,"runtime_overhead_gib":2.0,"kv_cache_gib":2.0,"context_tokens":16384,"runtime":"llama.cpp"},
+        {"model_key":"qwen3-14b-q5km","label":"14B Q5_K_M","weights_gib":10.5,"runtime_overhead_gib":1.5,"kv_cache_gib":2.0,"context_tokens":16384,"runtime":"llama.cpp"}
+      ]
+    }
+  ]
+}
+

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LiveTokens Community</title>
+  <link rel="stylesheet" href="/static/panel.css">
+  <script src="/static/panel.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div>
+        <h1>LiveTokens</h1>
+        <p>Inferencia local, diagnóstico de hardware y recomendaciones abiertas.</p>
+      </div>
+      <button id="refresh" type="button">Volver a detectar</button>
+    </header>
+    <section aria-labelledby="hardware-title">
+      <h2 id="hardware-title">Equipo</h2>
+      <dl id="hardware"></dl>
+    </section>
+    <section aria-labelledby="runtimes-title">
+      <h2 id="runtimes-title">Motores y perfiles</h2>
+      <div id="runtimes"></div>
+    </section>
+    <section aria-labelledby="recommendation-title">
+      <h2 id="recommendation-title">Recomendación</h2>
+      <div id="recommendation"><p>Calculando perfil…</p></div>
+    </section>
+    <section aria-labelledby="execution-title">
+      <h2 id="execution-title">Ejecutar una prueba</h2>
+      <p>Usa la terminal para arrancar un modelo y verificar el proxy. La salida del motor queda disponible con <code>make logs</code>.</p>
+      <pre><code>make start
+make smoke</code></pre>
+    </section>
+    <p id="status" role="status">Detectando el equipo…</p>
+  </main>
+</body>
+</html>

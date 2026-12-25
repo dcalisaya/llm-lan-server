@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Print services, runtime model, ports and public client configuration."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import json
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.server.files import usable_file
+
+LOGS = ROOT / "logs"
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    values: dict[str, str] = {}
+    if path.exists():
+        for line in path.read_text().splitlines():
+            if "=" in line and not line.lstrip().startswith("#"):
+                key, value = line.split("=", 1)
+                values[key] = value
+    return values
+
+
+def http_json(url: str, api_key: str = "") -> dict | None:
+    try:
+        request = Request(url)
+        if api_key:
+            request.add_header("Authorization", f"Bearer {api_key}")
+        with urlopen(request, timeout=2) as response:
+            return json.loads(response.read())
+    except HTTPError as exc:
+        if exc.code == 401:
+            return {"__http_status__": 401}
+        return None
+    except (OSError, URLError, ValueError):
+        return None
+
+
+def model_available(root: Path, model: dict) -> bool:
+    assets = [
+        model.get("path"),
+        model.get("mmproj"),
+        model.get("draft_model"),
+        model.get("ple_file"),
+    ]
+    local_assets = any(usable_file(root / asset) for asset in assets if asset)
+    local_assets = local_assets and all(
+        not asset or usable_file(root / asset) for asset in assets
+    )
+    splash_available = bool(model.get("splash_model") and shutil.which("splash"))
+    return local_assets or splash_available
+
+
+def llama_version() -> str:
+    configured = os.getenv("LLAMA_CPP_PATH")
+    env = read_env_file(ROOT / ".env")
+    configured = configured or env.get("LLAMA_CPP_PATH")
+    binary = Path(configured) if configured else ROOT / "llama.cpp/build/bin/llama-server"
+    if not binary.exists():
+        discovered = shutil.which("llama-server")
+        binary = Path(discovered) if discovered else None
+    if binary is None:
+        return "not installed"
+    try:
+        result = subprocess.run(
+            [str(binary), "--version"], capture_output=True, text=True, timeout=5
+        )
+    except (OSError, subprocess.SubprocessError):
+        return "unavailable"
+    output = (result.stdout or result.stderr).strip().splitlines()
+    if result.returncode != 0 or not output:
+        return "unavailable"
+    # llama.cpp v0.5.0 logs an init line before the version banner.
+    return next((line for line in output if line.startswith("version:")), output[0])
+
+
+def main() -> int:
+    sys.path.insert(0, str(ROOT))
+    from src.server.config import get_server_config, list_models
+
+    server_cfg = get_server_config()
+    state = read_env_file(LOGS / "server.env")
+    env = read_env_file(ROOT / ".env")
+    backend_host = state.get("LLAMA_HOST", str(server_cfg.get("host", "127.0.0.1")))
+    backend_port = state.get("LLAMA_PORT", str(server_cfg.get("port", 8080)))
+    api_host = os.getenv("API_HOST") or env.get("API_HOST", "127.0.0.1")
+    api_port = os.getenv("API_PORT") or env.get(
+        "API_PORT", str(server_cfg.get("api_port", 8082))
+    )
+    api_key = os.getenv("LIVETOKENS_API_KEY") or env.get("LIVETOKENS_API_KEY", "")
+
+    backend_url = f"http://{backend_host}:{backend_port}"
+    public_url = f"http://{api_host}:{api_port}/v1"
+    api_health = http_json(f"http://{api_host}:{api_port}/health", api_key)
+    runtime = http_json(f"http://{api_host}:{api_port}/runtime", api_key)
+    runtime_auth_error = (runtime or {}).get("__http_status__") == 401
+    models = list_models()
+    # Prefer the live answer from the proxy /runtime (authoritative about what
+    # the backend actually is), then the launcher-recorded state.
+    backend_kind = "unknown" if runtime_auth_error else (
+        (runtime or {}).get("backend") or state.get("BACKEND") or "llama.cpp"
+    )
+    backend_health = http_json(f"{backend_url}/health")
+    if backend_health is None and backend_kind in ("splash", "mirai"):
+        # Splash and mirai may expose the loaded model through the OpenAI
+        # catalog instead of llama.cpp's /health endpoint.
+        catalog = http_json(f"{backend_url}/v1/models")
+        backend_health = {"status": "ok"} if catalog and catalog.get("data") else None
+
+    selected = "unavailable: API authentication failed (HTTP 401)" if runtime_auth_error else (
+        (runtime or {}).get("model")
+        or state.get("MODEL_NAME")
+        or server_cfg.get("active_model", "unknown")
+    )
+    backend_version = "unavailable (API authentication failed)" if runtime_auth_error else (
+        f"Splash {state.get('SPLASH_VERSION', 'unknown')}"
+        if backend_kind == "splash"
+        else f"mirai {state.get('MIRAI_VERSION', 'unknown')}"
+        if backend_kind == "mirai"
+        else (runtime or {}).get("build_info") or state.get("LLAMA_VERSION") or "unknown"
+    )
+    print(f"Backend:    {'RUNNING' if backend_health else 'DOWN'} ({backend_host}:{backend_port})")
+    print(f"API proxy:  {'RUNNING' if api_health else 'DOWN'} ({api_host}:{api_port})")
+    if not runtime_auth_error and backend_kind == "llama.cpp" and backend_version == "unknown":
+        backend_version = llama_version()
+    if runtime_auth_error:
+        print("Runtime:    unavailable (API returned HTTP 401; check LIVETOKENS_API_KEY)")
+    else:
+        print(f"Runtime:    {backend_kind} ({backend_version})")
+    print(f"Model:      {selected}")
+    print(f"API URL:    {public_url}")
+    print(f"Models:     {len(models)} configured")
+    for name, model in models.items():
+        state_label = "available" if model_available(ROOT, model) else "missing"
+        print(f"  {name}: {state_label}")
+    return 1 if runtime_auth_error else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

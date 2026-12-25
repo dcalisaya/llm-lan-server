@@ -1,0 +1,57 @@
+# LiveTokens Community
+
+LiveTokens Community es una plataforma local de inferencia para macOS y Linux.
+Incluye un proxy compatible con OpenAI, un Lab de hardware y un recomendador
+Rust para equipos modestos y de gama media. Los servicios usan loopback por
+defecto. El repositorio no incluye pesos de modelos.
+
+## Inicio rápido
+
+Requisitos: Git, Make, Python 3.10 o posterior y Rust/Cargo 1.70 o posterior
+para las recomendaciones.
+
+```sh
+make setup-local
+make recommend
+make lab
+```
+
+El Lab abre en `http://127.0.0.1:8090`. Detecta el equipo y muestra una
+recomendación cuando se compila el motor Rust. `make recommend` imprime
+estimaciones y comandos; `make recommend ARGS="--json"` devuelve JSON. Descarga
+los pesos por separado y configura sus rutas en `config/models.yaml`, que es
+local e ignorado por Git.
+
+Para arrancar un backend configurado y el proxy:
+
+```sh
+make start
+make smoke
+```
+
+El backend escucha en `127.0.0.1:8080`; los clientes usan el proxy estable en
+`http://127.0.0.1:8082/v1`. Para operar, usa `make status`, `make logs` y
+`make down`. Lee la [guía de operaciones](docs/operations.md) antes de habilitar
+acceso LAN.
+
+## Perfiles de memoria
+
+El recomendador incluye perfiles iniciales conservadores para 8, 12, 16 y 32+
+GiB. Estima pesos, memoria del runtime y KV cache, y reserva memoria para el
+sistema operativo. El consumo real depende de la arquitectura, el contexto, el
+motor y las demás aplicaciones. En Linux con NVIDIA, compara pesos y KV cache
+con la VRAM libre y reserva espacio para el runtime en RAM. Todavía no modela la
+descarga parcial de capas ni configuraciones con varias GPU.
+
+## Arquitectura
+
+- `recommender/`: CLI Rust y salida JSON versionada.
+- `profiles/`: presupuestos de hardware y estimaciones de modelos.
+- `src/lab/`: panel local de diagnóstico de hardware y motores.
+- `src/server/`: proxy compatible con OpenAI.
+- `scripts/`: operación de motores y modelos.
+- `config/`: defaults seguros y plantilla del registro local de modelos.
+
+Consulta [AGENTS.md](AGENTS.md) para contribuir y [ROADMAP.md](docs/ROADMAP.md)
+para la validación de plataformas y el trabajo de adaptadores. Licencia
+Apache-2.0.

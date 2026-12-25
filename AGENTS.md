@@ -1,0 +1,34 @@
+# Project guide
+
+This repository is the community edition of a local inference stack. Keep
+machine-specific settings out of tracked files. Write code, identifiers,
+comments, and docstrings in English; write user guides in Spanish.
+
+## Services and safety
+
+- Inference backend defaults to `127.0.0.1:8080`.
+- OpenAI-compatible proxy defaults to `127.0.0.1:8082`.
+- Hardware Lab defaults to `127.0.0.1:8090`.
+- Never bind to `0.0.0.0` by default. LAN access requires an explicit host and
+  `LIVETOKENS_API_KEY`.
+- Clients connect to the proxy, not directly to the backend.
+- Keep the proxy model-agnostic and preserve JSON and SSE responses.
+
+## Models and profiles
+
+- Shared hardware recommendations live under `profiles/`.
+- Local model registry is `config/models.yaml`, created from the example and
+  ignored by Git. Do not commit model paths or machine-specific registries.
+- Recommendations are estimates. Include system reserve, model weights,
+  runtime overhead, and KV cache in the budget, and explain uncertainty.
+- Never download or delete model weights without an explicit user request.
+
+## Development
+
+- Rust recommendation engine: `recommender/`.
+- Python API, Lab, and runtime integration: `src/` and `scripts/`.
+- Keep recommendation input and output schemas documented and versioned.
+- Keep macOS Apple Silicon and Linux x86_64 behavior explicit; report unknown
+  hardware fields rather than guessing.
+- Keep tests and operations local by default. Do not include private hosts,
+  IP addresses, credentials, logs, or experiment caches in commits.

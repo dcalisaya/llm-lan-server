@@ -1,0 +1,104 @@
+const refresh = document.querySelector("#refresh");
+const status = document.querySelector("#status");
+const hardwareList = document.querySelector("#hardware");
+const runtimeList = document.querySelector("#runtimes");
+const recommendationBox = document.querySelector("#recommendation");
+const format = new Intl.NumberFormat("es", { maximumFractionDigits: 1 });
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+function memory(value, divisor = 1024 ** 3) {
+  return value == null ? "Sin datos" : `${format.format(value / divisor)} GiB`;
+}
+
+function renderHardware(hardware) {
+  const gpus = hardware.gpus.map(gpu => {
+    if (gpu.memory_total_mib == null) return gpu.name;
+    const free = gpu.memory_free_mib == null ? "" : ` · ${memory(gpu.memory_free_mib, 1024)} libres`;
+    return `${gpu.name} · ${memory(gpu.memory_total_mib, 1024)} de VRAM${free}`;
+  });
+  const values = [
+    ["Sistema", `${hardware.system} · ${hardware.architecture}`],
+    ["Procesador", hardware.cpu || "Sin datos"],
+    [hardware.memory_shared_with_gpu ? "Memoria unificada" : "Memoria RAM", memory(hardware.memory_bytes)],
+    ["Espacio libre en el volumen", memory(hardware.disk_free_bytes)],
+    ["GPU", gpus.join(" / ") || "Sin datos"],
+  ];
+  hardwareList.replaceChildren(...values.map(([label, value]) => {
+    const group = document.createElement("div");
+    group.append(element("dt", label), element("dd", value));
+    return group;
+  }));
+}
+
+function renderRuntimes(runtimes) {
+  if (!runtimes.length) {
+    runtimeList.replaceChildren(element("p", "Esta plataforma todavía está pendiente de validación."));
+    return;
+  }
+  runtimeList.replaceChildren(...runtimes.map(runtime => {
+    const card = document.createElement("article");
+    card.append(
+      element("h3", runtime.name),
+      element("p", runtime.available ? "Comando detectado" : "Pendiente de instalación"),
+      element("p", runtime.profile),
+      element("p", runtime.note),
+    );
+    if (!runtime.available) {
+      const code = element("code", runtime.install);
+      const terminal = document.createElement("pre");
+      terminal.append(code);
+      card.append(terminal);
+    }
+    return card;
+  }));
+}
+
+function renderRecommendation(recommendation) {
+  if (!recommendation) {
+    recommendationBox.replaceChildren(element("p", "Instala Rust y ejecuta make lab para construir el recomendador."));
+    return;
+  }
+  if (recommendation.error) {
+    recommendationBox.replaceChildren(element("p", recommendation.error));
+    return;
+  }
+  const profile = recommendation.profile;
+  const cards = (recommendation.recommendations || []).map(item => {
+    const card = document.createElement("article");
+    card.append(element("h3", `${item.label} · ${item.runtime}`));
+    card.append(element("p", `${item.context_tokens / 1024}K de contexto · estimación ${format.format(item.estimated_total_gib)} GiB`));
+    const command = document.createElement("pre");
+    command.append(element("code", item.command));
+    card.append(command);
+    return card;
+  });
+  const summary = element("p", `Perfil ${profile.label}. Reserva ${format.format(profile.system_reserve_gib)} GiB al sistema.`);
+  if (!cards.length) cards.push(element("p", "No hay candidatos que quepan en el presupuesto estimado."));
+  recommendationBox.replaceChildren(summary, ...cards, element("p", "Estimaciones iniciales; verifica el consumo real antes de subir el contexto."));
+}
+
+async function detect() {
+  refresh.disabled = true;
+  status.textContent = "Detectando el equipo…";
+  try {
+    const response = await fetch("/api/diagnostics");
+    if (!response.ok) throw new Error("Diagnostics unavailable");
+    const data = await response.json();
+    renderHardware(data.hardware);
+    renderRuntimes(data.runtimes);
+    renderRecommendation(data.recommendation);
+    status.textContent = "Diagnóstico actualizado.";
+  } catch {
+    status.textContent = "El diagnóstico no respondió. Verifica el panel en la terminal y vuelve a intentarlo.";
+  } finally {
+    refresh.disabled = false;
+  }
+}
+
+refresh.addEventListener("click", detect);
+detect();

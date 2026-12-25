@@ -1,0 +1,125 @@
+import os
+import subprocess
+
+import pytest
+
+from scripts import smoke
+from scripts import status
+from src.server import config
+from src.server.app import choose_forward_model
+from src.server.files import usable_file
+
+
+@pytest.mark.parametrize(
+    "requested,served,active,public,expected",
+    [
+        ("client-id", {"backend-model"}, "backend-model", "client-id", "backend-model"),
+        ("unknown", {"backend-model"}, "backend-model", "client-id", "backend-model"),
+        ("served-model", {"served-model", "active-model"}, "active-model", "client-id", None),
+        (None, {"backend-model"}, "backend-model", "client-id", "backend-model"),
+        ("anything", None, None, None, None),
+    ],
+)
+def test_choose_forward_model(requested, served, active, public, expected):
+    assert choose_forward_model(requested, served, active, public) == expected
+
+
+def test_parse_sse_requires_single_stream_terminator():
+    raw = 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n'
+    assert smoke.parse_sse(raw)["content"] == "ok"
+    assert smoke.sse_stream_status(200, {"content-type": "text/event-stream"}, raw) == "ok"
+    assert "did not terminate" in smoke.sse_stream_status(
+        200, {"content-type": "text/event-stream"}, raw.replace("data: [DONE]\n\n", "")
+    )
+
+
+@pytest.mark.parametrize(
+    "payload,expected",
+    [({"status": "ok"}, "ok"), ({"status": "degraded"}, "degraded"), ({}, "unknown"), (None, "unknown")],
+)
+def test_classify_health(payload, expected):
+    assert smoke.classify_health(payload) == expected
+
+
+def test_resolve_active_model_id_uses_backend_and_refuses_ambiguity():
+    public = {"data": [{"id": "local-model", "backend_model": "loaded"}]}
+    assert smoke.resolve_active_model_id({"data": [{"id": "loaded"}]}, public) == ("loaded", None)
+    model, error = smoke.resolve_active_model_id(
+        {"data": [{"id": "a"}, {"id": "b"}]}, public
+    )
+    assert model is None
+    assert "exactly one" in error
+
+
+def test_usable_file_rejects_empty_files(tmp_path):
+    empty = tmp_path / "empty.gguf"
+    empty.touch()
+    valid = tmp_path / "valid.gguf"
+    valid.write_bytes(b"model")
+    assert not usable_file(empty)
+    assert usable_file(valid)
+    assert not usable_file(tmp_path / "missing")
+
+
+def test_list_available_models_rejects_empty_model_and_ple(monkeypatch, tmp_path):
+    empty = tmp_path / "empty.gguf"
+    empty.touch()
+    valid = tmp_path / "valid.gguf"
+    valid.write_bytes(b"weights")
+    monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(
+        config,
+        "list_models",
+        lambda: {
+            "empty": {"path": "empty.gguf"},
+            "good": {"path": "valid.gguf"},
+            "empty-ple": {"path": "valid.gguf", "ple_file": "empty.gguf"},
+        },
+    )
+    assert list(config.list_available_models()) == ["good"]
+
+
+def test_get_api_config_does_not_use_backend_host(monkeypatch):
+    monkeypatch.setenv("LLAMA_HOST", "192.0.2.2")
+    monkeypatch.setenv("API_HOST", "127.0.0.2")
+    monkeypatch.setenv("API_PORT", "9191")
+    assert config.get_api_config() == {"host": "127.0.0.2", "port": 9191}
+
+
+def test_status_reports_401_without_fallback(monkeypatch, tmp_path, capsys):
+    from src.server import config as server_config
+
+    monkeypatch.setattr(status, "ROOT", tmp_path)
+    monkeypatch.setattr(status, "LOGS", tmp_path / "logs")
+    monkeypatch.setattr(server_config, "get_server_config", lambda: {"host": "127.0.0.1", "port": 8080, "api_port": 8082, "active_model": "configured"})
+    monkeypatch.setattr(server_config, "list_models", lambda: {})
+    monkeypatch.setattr(status, "http_json", lambda url, api_key="": {"__http_status__": 401} if url.endswith("/runtime") else {"status": "ok"})
+    monkeypatch.setattr(status, "llama_version", lambda: pytest.fail("must not use the llama.cpp fallback"))
+    assert status.main() == 1
+    output = capsys.readouterr().out
+    assert "HTTP 401" in output
+    assert "Model:      unavailable: API authentication failed (HTTP 401)" in output
+
+
+def test_api_host_guard_rejects_public_bind_without_key():
+    result = subprocess.run(
+        ["bash", "scripts/api-host-guard.sh"],
+        env={**os.environ, "API_HOST": "0.0.0.0", "LIVETOKENS_API_KEY": ""},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "LIVETOKENS_API_KEY is required" in result.stderr
+
+
+def test_start_server_dry_run_does_not_require_binary_or_model():
+    result = subprocess.run(
+        ["bash", "scripts/start-server.sh"],
+        env={**os.environ, "DRY_RUN": "true", "MODEL_NAME": "qwen3-4b-q4km", "LLAMA_CPP_PATH": "/missing/llama-server"},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "# ARGS" in result.stdout
+    assert "--model" in result.stdout
+
