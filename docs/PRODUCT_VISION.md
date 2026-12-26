@@ -1,20 +1,24 @@
-# Product vision (proposed)
+# Visión de producto (propuesta)
 
-Turn compatible computers into private AI infrastructure that understands its hardware and helps users choose, validate and operate suitable models and inference runtimes.
+Convertir equipos compatibles en infraestructura privada de IA que conozca su hardware y ayude a elegir, validar y operar modelos y motores de inferencia adecuados.
 
-## Signature experience hypothesis
-Discover hardware → explain feasible model/runtime configurations → benchmark authorized installed models → select a configuration based on measured evidence and user priorities → expose a private stable endpoint. Adaptation is a later hypothesis, not a current capability.
+## Hipótesis de experiencia principal
 
-## Architecture direction
-Preserve the Rust recommender, Python integrations, FastAPI gateway and headless operation. Evaluate a versioned runtime adapter layer, resource estimator, benchmark store and optional native macOS companion. Do not build a new inference engine. Apple Silicon and Linux are first-class targets; other accelerators require validation.
+Detectar el hardware → explicar configuraciones viables → medir modelos instalados con autorización → seleccionar una configuración según evidencia y prioridades de la persona → ofrecer un endpoint privado estable. La adaptación automática es una hipótesis posterior; no es una capacidad actual.
 
-## Release hypotheses
-- Foundation: establish baseline and fix verified recommender and lifecycle issues.
-- Hardware intelligence: available memory, explicit uncertainty, runtime-specific recommendations.
-- Inference Autopilot: reproducible measurements and evidence-based configuration selection.
-- Adaptive AI and private multi-node networking: exploratory, only after core value and security are proven.
+## Dirección de arquitectura
 
-## Acceptance
-A novice understands the core value quickly; the selected signature workflow works end to end on validated hardware; recommendations distinguish estimates from measurements; installation and tests are reproducible; LAN access is opt-in and authenticated; no unsupported performance or originality claims.
+Conservar el recomendador Rust, las integraciones Python, el proxy FastAPI y la operación sin interfaz gráfica. Evaluar adaptadores versionados, estimaciones de recursos, almacenamiento de mediciones y una aplicación macOS opcional. No construir un motor de inferencia. Apple Silicon y Linux son objetivos principales; otros aceleradores requieren validación.
 
-Inference Autopilot and Hardware DNA are initial candidates, not predetermined winners. Follow MASTER_PROMPT.md for discovery and validation. No implementation or market uniqueness is claimed by this document.
+## Hipótesis de evolución
+
+- Fundación: establecer una línea base y corregir problemas verificados del recomendador y del ciclo de vida.
+- Inteligencia de hardware: memoria disponible, incertidumbre explícita y recomendaciones según el motor.
+- Inference Autopilot: mediciones reproducibles y selección de configuración basada en evidencia.
+- IA adaptativa y red privada multinodo: exploración posterior a la validación del valor principal y la seguridad.
+
+Inference Autopilot y Hardware DNA son candidatos iniciales, no decisiones definitivas. [La hoja de ruta](ROADMAP.md) contiene el trabajo vigente; [el marco de ingeniería](../MASTER_PROMPT.md) orienta la investigación y validación.
+
+## Aceptación
+
+Una persona sin experiencia previa entiende el valor principal; el flujo elegido funciona de extremo a extremo en hardware validado; las recomendaciones distinguen estimaciones y mediciones; la instalación y las pruebas son reproducibles; y el acceso LAN es opcional y autenticado. La visión no afirma implementación, rendimiento ni originalidad que no se hayan demostrado.
