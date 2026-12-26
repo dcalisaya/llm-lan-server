@@ -104,15 +104,29 @@ else
     CONTEXT_PROFILE_LABEL="ctx-${CTX_SIZE}"
 fi
 
-if [ -n "$MODEL_LLAMA_CPP_PATH" ]; then
-    case "$MODEL_LLAMA_CPP_PATH" in
-        /*) LLAMA_BIN="$MODEL_LLAMA_CPP_PATH" ;;
-        *) LLAMA_BIN="$PROJECT_DIR/$MODEL_LLAMA_CPP_PATH" ;;
-    esac
-elif [ -n "${LLAMA_CPP_PATH:-}" ]; then
-    LLAMA_BIN="$LLAMA_CPP_PATH"
-else
-    LLAMA_BIN="$PROJECT_DIR/llama.cpp/build/bin/llama-server"
+# Resolve the engine with the shared resolver (ADR-001 D1): environment ->
+# model registry -> PATH -> local build. No duplicated Bash rules here; the
+# same module backs setup.sh, status.py and the Lab panel.
+ENGINE_ARGS=(--fields)
+if [ -n "$MODEL_NAME" ]; then ENGINE_ARGS+=(--model "$MODEL_NAME"); fi
+ENGINE_OUT=$("$PYTHON_BIN" "$PROJECT_DIR/src/server/engine.py" "${ENGINE_ARGS[@]}" 2>/dev/null || true)
+LLAMA_BIN=$(printf '%s\n' "$ENGINE_OUT" | sed -n '1p')
+ENGINE_SOURCE=$(printf '%s\n' "$ENGINE_OUT" | sed -n '2p')
+ENGINE_REASON=$(printf '%s\n' "$ENGINE_OUT" | sed -n '3p')
+
+if [ -z "$LLAMA_BIN" ]; then
+    if [ "${DRY_RUN:-false}" = true ]; then
+        # A dry run only emits resolved arguments; keep a placeholder path.
+        LLAMA_BIN="$PROJECT_DIR/llama.cpp/build/bin/llama-server"
+        ENGINE_SOURCE="unresolved"
+        ENGINE_REASON="no usable engine found (dry run)"
+    else
+        echo "Error: no usable llama.cpp engine found." >&2
+        [ -n "$ENGINE_REASON" ] && echo "$ENGINE_REASON" >&2
+        echo "Install one (e.g. brew install llama.cpp), point LLAMA_CPP_PATH" >&2
+        echo "at an existing binary, or run bash scripts/setup.sh to build." >&2
+        exit 1
+    fi
 fi
 
 if [ "${DRY_RUN:-false}" = true ]; then
@@ -151,6 +165,7 @@ if [ "${DRY_RUN:-false}" != true ]; then
         echo "LLAMA_PORT=$PORT"
         echo "LLAMA_VERSION=$LLAMA_VERSION"
         echo "LLAMA_BIN=$LLAMA_BIN"
+        echo "LLAMA_ENGINE_SOURCE=$ENGINE_SOURCE"
         echo "LLAMA_CTX_SIZE=$CTX_SIZE"
         echo "CONTEXT_PROFILE=$CONTEXT_PROFILE_LABEL"
         echo "PLE_FILE=$PLE_FILE"
@@ -160,7 +175,7 @@ fi
 print_server_summary() {
     echo "Starting llama.cpp server..."
     echo "  Version: $LLAMA_VERSION"
-    echo "  Binary:  $LLAMA_BIN"
+    echo "  Binary:  $LLAMA_BIN ($ENGINE_SOURCE)"
     echo "  Model:   $MODEL_ALIAS ($MODEL_PATH)"
     echo "  Address: $HOST:$PORT"
     echo "  Context: $CTX_SIZE | GPU layers: $N_GPU_LAYERS | Threads: $THREADS"

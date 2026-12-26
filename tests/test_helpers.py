@@ -80,6 +80,75 @@ def test_list_available_models_rejects_empty_model_and_ple(monkeypatch, tmp_path
     assert list(config.list_available_models()) == ["good"]
 
 
+def test_list_available_models_requires_usable_mmproj(monkeypatch, tmp_path):
+    """ADR-001: a vision model without a usable projector is never advertised."""
+    weights = tmp_path / "model.gguf"
+    weights.write_bytes(b"weights")
+    projector = tmp_path / "mmproj.gguf"
+    projector.write_bytes(b"projector")
+    empty = tmp_path / "empty.gguf"
+    empty.touch()
+    monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(
+        config,
+        "list_models",
+        lambda: {
+            "vision-no-mmproj": {"path": "model.gguf", "vision": True},
+            "vision-empty-mmproj": {
+                "path": "model.gguf", "vision": True, "mmproj": "empty.gguf",
+            },
+            "vision-missing-mmproj": {
+                "path": "model.gguf", "vision": True, "mmproj": "missing.gguf",
+            },
+            "vision-ok": {
+                "path": "model.gguf", "vision": True, "mmproj": "mmproj.gguf",
+            },
+            "text-mmproj-missing": {"path": "model.gguf", "mmproj": "missing.gguf"},
+            "text": {"path": "model.gguf"},
+        },
+    )
+    assert list(config.list_available_models()) == ["vision-ok", "text"]
+
+
+def test_get_model_config_absolutizes_mmproj(monkeypatch, tmp_path):
+    """ADR-001: mmproj follows the same relative-to-root rule as other assets."""
+    monkeypatch.setattr(config, "ROOT_DIR", tmp_path)
+    monkeypatch.setattr(
+        config,
+        "load_yaml",
+        lambda filename: {
+            "models": {"m": {"path": "models/a.gguf", "mmproj": "models/mm.gguf"}}
+        },
+    )
+    cfg = config.get_model_config("m")
+    assert cfg["path"] == str(tmp_path / "models/a.gguf")
+    assert cfg["mmproj"] == str(tmp_path / "models/mm.gguf")
+
+    monkeypatch.setattr(
+        config,
+        "load_yaml",
+        lambda filename: {
+            "models": {"m": {"path": "models/a.gguf", "mmproj": "/abs/mm.gguf"}}
+        },
+    )
+    assert config.get_model_config("m")["mmproj"] == "/abs/mm.gguf"
+
+
+def test_build_vision_body_embeds_valid_png():
+    import base64
+
+    body = smoke.build_vision_body("model-id")
+    assert body["model"] == "model-id"
+    assert body["stream"] is False
+    content = body["messages"][0]["content"]
+    assert content[0]["type"] == "text"
+    url = content[1]["image_url"]["url"]
+    assert url.startswith("data:image/png;base64,")
+    raw = base64.b64decode(url.split(",", 1)[1])
+    assert raw[:8] == b"\x89PNG\r\n\x1a\n"
+    assert raw[12:16] == b"IHDR"
+
+
 def test_get_api_config_does_not_use_backend_host(monkeypatch):
     monkeypatch.setenv("LLAMA_HOST", "192.0.2.2")
     monkeypatch.setenv("API_HOST", "127.0.0.2")

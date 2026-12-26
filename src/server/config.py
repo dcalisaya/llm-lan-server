@@ -107,6 +107,14 @@ def get_model_config(model_name: str | None = None) -> dict[str, Any]:
         model_cfg["ple_file"] = str(
             ple_path if ple_path.is_absolute() else ROOT_DIR / ple_path
         )
+    # The vision projector follows the same relative-to-repo-root rule as the
+    # weights, draft model and PLE file (ADR-001, vision integrity).
+    mmproj = model_cfg.get("mmproj")
+    if mmproj:
+        mmproj_path = Path(mmproj)
+        model_cfg["mmproj"] = str(
+            mmproj_path if mmproj_path.is_absolute() else ROOT_DIR / mmproj_path
+        )
     model_cfg["name"] = model_name
     return model_cfg
 
@@ -284,9 +292,16 @@ def list_available_models() -> dict[str, dict[str, Any]]:
             continue
         path = ROOT_DIR / model["path"]
         ple_file = model.get("ple_file")
+        mmproj = model.get("mmproj")
         present = usable_file(path) and (
             not ple_file or usable_file(ROOT_DIR / ple_file)
         )
+        # A vision model is only available when its projector is usable; a
+        # declared mmproj must exist too even without ``vision: true``. This
+        # prevents advertising a vision model that cannot load images
+        # (ADR-001, vision integrity).
+        if present and (model.get("vision") or mmproj):
+            present = bool(mmproj) and usable_file(ROOT_DIR / mmproj)
         if present:
             available[name] = model
     return available

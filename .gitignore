@@ -20,6 +20,7 @@ env/
 /cache/
 /experiments/
 /config/models.yaml
+/config/models.yaml.bak*
 /server.env
 /recommender/target/
 

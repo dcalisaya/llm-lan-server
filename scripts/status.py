@@ -13,6 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.server.engine import resolve_engine
 from src.server.files import usable_file
 
 LOGS = ROOT / "logs"
@@ -58,15 +59,15 @@ def model_available(root: Path, model: dict) -> bool:
     return local_assets or splash_available
 
 
-def llama_version() -> str:
-    configured = os.getenv("LLAMA_CPP_PATH")
-    env = read_env_file(ROOT / ".env")
-    configured = configured or env.get("LLAMA_CPP_PATH")
-    binary = Path(configured) if configured else ROOT / "llama.cpp/build/bin/llama-server"
-    if not binary.exists():
-        discovered = shutil.which("llama-server")
-        binary = Path(discovered) if discovered else None
+def llama_version(binary: str | None = None) -> str:
+    """Return the version banner of the resolved engine, or a status string.
+
+    The binary defaults to the shared ADR-001 D1 resolver result so status
+    never duplicates engine-discovery rules.
+    """
     if binary is None:
+        binary = resolve_engine().get("path")
+    if not binary:
         return "not installed"
     try:
         result = subprocess.run(
@@ -134,6 +135,14 @@ def main() -> int:
         print("Runtime:    unavailable (API returned HTTP 401; check LIVETOKENS_API_KEY)")
     else:
         print(f"Runtime:    {backend_kind} ({backend_version})")
+    # Engine resolution is reported independently of the proxy: the found
+    # binary, its source and the reason (or the concrete next step when no
+    # engine exists), per ADR-001 D1.
+    engine = resolve_engine(active_model=state.get("MODEL_NAME") or None)
+    if engine["path"]:
+        print(f"Engine:     {engine['source']}: {engine['path']}")
+    else:
+        print(f"Engine:     {engine['reason']}")
     print(f"Model:      {selected}")
     print(f"API URL:    {public_url}")
     print(f"Models:     {len(models)} configured")

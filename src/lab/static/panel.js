@@ -1,6 +1,7 @@
 const refresh = document.querySelector("#refresh");
 const status = document.querySelector("#status");
 const hardwareList = document.querySelector("#hardware");
+const engineList = document.querySelector("#engine");
 const runtimeList = document.querySelector("#runtimes");
 const recommendationBox = document.querySelector("#recommendation");
 const format = new Intl.NumberFormat("es", { maximumFractionDigits: 1 });
@@ -33,6 +34,34 @@ function renderHardware(hardware) {
     group.append(element("dt", label), element("dd", value));
     return group;
   }));
+}
+
+const ENGINE_SOURCE_LABELS = {
+  env: "variable LLAMA_CPP_PATH",
+  registry: "registro de modelos",
+  path: "PATH del sistema",
+  "local-build": "compilación local",
+};
+
+function renderEngine(engine) {
+  if (!engine) {
+    engineList.replaceChildren();
+    return;
+  }
+  const found = Boolean(engine.path);
+  const values = [
+    ["Estado", found ? "Disponible" : "No encontrado"],
+    ["Fuente", found ? (ENGINE_SOURCE_LABELS[engine.source] || engine.source) : "—"],
+    ["Ruta", engine.path || "Sin binario utilizable"],
+    ["Motivo", engine.reason || ""],
+  ];
+  engineList.replaceChildren(...values
+    .filter(([, value]) => value)
+    .map(([label, value]) => {
+      const group = document.createElement("div");
+      group.append(element("dt", label), element("dd", value));
+      return group;
+    }));
 }
 
 function renderRuntimes(runtimes) {
@@ -90,6 +119,7 @@ async function detect() {
     if (!response.ok) throw new Error("Diagnostics unavailable");
     const data = await response.json();
     renderHardware(data.hardware);
+    renderEngine(data.engine);
     renderRuntimes(data.runtimes);
     renderRecommendation(data.recommendation);
     status.textContent = "Diagnóstico actualizado.";

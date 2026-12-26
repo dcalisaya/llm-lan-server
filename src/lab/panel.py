@@ -11,6 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .hardware import detect_hardware, runtime_options
+from src.server.engine import resolve_engine
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
 STATIC_DIR = Path(__file__).with_name("static")
@@ -40,6 +41,7 @@ def diagnostics():
             recommendation = {"error": "No se pudo calcular la recomendación."}
     return {
         "hardware": hardware,
+        "engine": resolve_engine(),
         "runtimes": runtime_options(hardware, PROJECT_DIR),
         "recommendation": recommendation,
     }

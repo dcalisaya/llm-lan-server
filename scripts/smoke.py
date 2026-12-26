@@ -6,6 +6,11 @@ Covers:
   * /v1/models lists configured models
   * chat completion works in JSON mode and via SSE streaming
 
+The optional --vision flag additionally sends a 1x1 PNG image to the active
+model and requires HTTP 200 with a non-empty answer. It only passes for a
+real vision model (declared ``vision: true`` with a valid ``mmproj``); a
+text-only model must fail, never silently pass.
+
 SSE streaming uses a single connection: the HTTP status, headers and the
 ``text/event-stream`` body are read together and validated (HTTP 200, correct
 content-type, at least one chunk, terminated with ``data: [DONE]``).
@@ -59,6 +64,35 @@ def build_chat_body(model_id, prompt="Reply with exactly one word."):
     return {
         "model": model_id,
         "messages": [{"role": "user", "content": prompt}],
+        "stream": False,
+    }
+
+
+# Minimal valid 1x1 PNG (single red pixel) used by --vision to exercise the
+# image input path end to end without shipping binary test fixtures.
+VISION_PNG_BASE64 = (
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8"
+    "z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+)
+
+
+def build_vision_body(model_id, prompt="Describe this image in one word.",
+                      image_base64=VISION_PNG_BASE64):
+    """Build a /v1/chat/completions request carrying a small inline image."""
+    return {
+        "model": model_id,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {"type": "text", "text": prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/png;base64,{image_base64}"},
+                    },
+                ],
+            }
+        ],
         "stream": False,
     }
 
@@ -324,8 +358,8 @@ def _wait_backend_ready():
     return False
 
 
-def run_happy_path():
-    """Verify backend+API health, /v1/models and chat (JSON + SSE)."""
+def run_happy_path(vision=False):
+    """Verify backend+API health, /v1/models and chat (JSON + SSE [+ image])."""
     failures = []
 
     print(f"Checking public API health ({API_PORT}/health)...")
@@ -401,6 +435,26 @@ def run_happy_path():
         else:
             failures.append(f"SSE chat failed: {sse_result}")
             print("  FAIL:", failures[-1])
+
+        if vision:
+            print("Sending vision chat (1x1 image)...")
+            status, body = http_post_json(
+                f"{V1}/chat/completions", build_vision_body(model_id)
+            )
+            ok = (
+                status == 200
+                and body is not None
+                and body.get("choices")
+                and body["choices"][0].get("message", {}).get("content")
+            )
+            if ok:
+                print("  chat (vision) ok")
+            else:
+                failures.append(
+                    f"vision chat returned status={status}; the active model "
+                    "must be a vision model with a valid mmproj"
+                )
+                print("  FAIL:", failures[-1])
     elif not any("active model" in failure for failure in failures):
         failures.append("no active model id available for chat")
 
@@ -749,6 +803,12 @@ def main(argv=None):
         help="stop the backend and verify the API degrades cleanly",
     )
     parser.add_argument(
+        "--vision",
+        action="store_true",
+        help="also send a 1x1 image to the active model and require a "
+        "non-empty answer (only meaningful for vision models with mmproj)",
+    )
+    parser.add_argument(
         "--timeout",
         type=int,
         default=DEFAULT_TIMEOUT,
@@ -760,7 +820,7 @@ def main(argv=None):
 
     if args.degraded:
         return run_degraded()
-    return run_happy_path()
+    return run_happy_path(vision=args.vision)
 
 
 if __name__ == "__main__":
