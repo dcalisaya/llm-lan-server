@@ -8,7 +8,7 @@ Detectar el hardware → explicar configuraciones viables → medir modelos inst
 
 ## Dirección de arquitectura
 
-Conservar el recomendador Rust, las integraciones Python, el proxy FastAPI y la operación sin interfaz gráfica. Evaluar adaptadores versionados, estimaciones de recursos, almacenamiento de mediciones y una aplicación macOS opcional. No construir un motor de inferencia. Apple Silicon y Linux son objetivos principales; otros aceleradores requieren validación.
+Conservar el recomendador Rust, las integraciones Python, el proxy FastAPI y la operación sin interfaz gráfica. Evaluar adaptadores versionados, estimaciones de recursos, almacenamiento de mediciones y una aplicación macOS opcional y aditiva. No construir un motor de inferencia. Apple Silicon y Linux son objetivos principales; otros aceleradores requieren validación.
 
 ## Hipótesis de evolución
 
@@ -17,7 +17,7 @@ Conservar el recomendador Rust, las integraciones Python, el proxy FastAPI y la 
 - Inference Autopilot: mediciones reproducibles y selección de configuración basada en evidencia.
 - IA adaptativa y red privada multinodo: exploración posterior a la validación del valor principal y la seguridad.
 
-Inference Autopilot y Hardware DNA son candidatos iniciales, no decisiones definitivas. [La hoja de ruta](ROADMAP.md) contiene el trabajo vigente; [el marco de ingeniería](../MASTER_PROMPT.md) orienta la investigación y validación.
+Inteligencia de hardware e Inference Autopilot son candidatos iniciales, no decisiones definitivas. [La hoja de ruta](ROADMAP.md) contiene el trabajo vigente; [el marco de ingeniería](../MASTER_PROMPT.md) orienta la investigación y validación.
 
 ## Aceptación
 

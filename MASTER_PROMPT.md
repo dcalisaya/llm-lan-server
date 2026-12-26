@@ -12,7 +12,7 @@ Para investigar diferenciación, contrastar ideas con documentación oficial, pr
 
 ## Diseño y construcción
 
-Definir el problema, usuarios, experiencia mínima, alternativas, límites y criterios verificables antes de implementar una capacidad importante. Mantener operación sin interfaz gráfica y contratos versionados cuando sean necesarios. Preferir Rust para el cálculo de sistemas y conservar Python para integraciones y el proxy cuando resulte adecuado. Registrar decisiones arquitectónicas en ADR y mantener el roadmap como fuente de planificación.
+Definir el problema, usuarios, experiencia mínima, alternativas, límites y criterios verificables antes de implementar una capacidad importante. Mantener operación sin interfaz gráfica (cualquier interfaz visual es opcional y aditiva, nunca requisito) y contratos versionados cuando sean necesarios. Preferir Rust para el cálculo de sistemas y conservar Python para integraciones y el proxy cuando resulte adecuado. Registrar decisiones arquitectónicas en ADR y mantener el roadmap como fuente de planificación.
 
 Las capacidades candidatas incluyen diagnóstico de memoria y aceleradores; estimaciones explicables de pesos, KV cache y contexto; adaptadores de motores; mediciones reproducibles; selección basada en evidencia; y una API privada estable. Elegir capacidades concretas según su valor y no presentarlas como existentes antes de implementarlas. Evitar degradar la calidad silenciosamente o mostrar mediciones inventadas.
 

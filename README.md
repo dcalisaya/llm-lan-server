@@ -52,6 +52,7 @@ descarga parcial de capas ni configuraciones con varias GPU.
 - `scripts/`: operación de motores y modelos.
 - `config/`: defaults seguros y plantilla del registro local de modelos.
 
-Consulta [AGENTS.md](AGENTS.md) para contribuir y [ROADMAP.md](docs/ROADMAP.md)
-para la validación de plataformas y el trabajo de adaptadores. Licencia
-Apache-2.0.
+Consulta [AGENTS.md](AGENTS.md) para contribuir, [PRODUCT_VISION.md](docs/PRODUCT_VISION.md)
+para la dirección del producto, [MASTER_PROMPT.md](MASTER_PROMPT.md) para el marco de
+ingeniería y [ROADMAP.md](docs/ROADMAP.md) para la validación de plataformas y el
+trabajo de adaptadores. Licencia Apache-2.0.

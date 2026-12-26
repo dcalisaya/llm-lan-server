@@ -25,6 +25,8 @@ comments, and docstrings in English; write user guides in Spanish.
 
 ## Development
 
+- Product direction lives in `docs/PRODUCT_VISION.md`; the engineering framework
+  for autonomous initiatives is `MASTER_PROMPT.md`.
 - Rust recommendation engine: `recommender/`.
 - Python API, Lab, and runtime integration: `src/` and `scripts/`.
 - Keep recommendation input and output schemas documented and versioned.
