@@ -1,8 +1,128 @@
 # Hoja de ruta
 
-- Validar estimaciones por arquitectura de modelo y contexto, incluyendo margen de seguridad y memoria disponible bajo carga.
-- Refinar la selección Linux para descarga parcial de capas y configuraciones con varias GPU.
-- Hacer que Lab presente recomendaciones, requisitos y comandos para perfiles de 8, 12, 16 y 32+ GiB.
-- Definir un contrato de adaptador de backend para llama.cpp, Splash y mirai/uzu.
-- Validar instalaciones limpias en Apple Silicon y Linux x86_64 con y sin CUDA.
-- Añadir recomendaciones de versiones de drivers y motores y distinguir datos detectados de supuestos.
+Documento viviente. La [visión de producto](PRODUCT_VISION.md) presenta las hipótesis futuras; este documento mantiene el plan de trabajo vigente. Decisiones arquitectónicas vigentes:
+[ADR-001](adr/001-engine-platform-assistant.md). Las etiquetas de versión son
+planes de trabajo, no compromisos de fecha: cada hito cierra cuando pasan sus
+criterios de aceptación.
+
+## Alcance de la edición comunidad
+
+Dentro del alcance:
+
+- macOS (Apple Silicon y x86_64) y Linux x86_64, con CUDA opt-in.
+- Windows vía WSL2; el camino nativo queda fuera de v1 (trabajo diferido en
+  ADR-001 D2).
+- llama.cpp como motor base; Splash y mirai/uzu cuando ya estén instalados.
+- Proxy OpenAI-compatible agnóstico al modelo y al motor, loopback por defecto.
+- Recomendador Rust con esquema `hardware.json` versionado (v1).
+
+Fuera del alcance:
+
+- Windows nativo, motores propios, descarga parcial de capas, multi-GPU,
+  distribución de pesos y backends remotos en el onboarding.
+- Motores opcionales (Ollama y similares) hasta que exista el contrato de
+  adaptador (ADR-001 D3).
+
+## Entregado (fundación, v0.1)
+
+- Fundación del repositorio: proxy, Lab, recomendador, scripts de operación,
+  perfiles de hardware y documentación (`a1774cd`).
+- Producto renombrado a LLM Lan Server; `LIVETOKENS_API_KEY` conservado por
+  compatibilidad (`01e6c16`).
+- ADR-001 aceptado: resolución de motor, matriz de plataformas, motores
+  opcionales y asistente de configuración (`8eb0474`).
+- Suite de pruebas: 19 tests Python (autenticación, helpers, enrutamiento) y
+  3 tests Rust; `pytest` declarado en `requirements.txt`.
+- Guard de bind LAN (`scripts/api-host-guard.sh`, `scripts/run-api.sh`) para
+  `make api`: host no loopback exige `LIVETOKENS_API_KEY`.
+- `status.py` informa HTTP 401 en vez de caer al modelo configurado.
+- `scripts/download-model.sh` con contrato `<repo> <filename> [destination-name]` sobre la CLI
+  `hf`, sin aceptar licencias ni guardar credenciales.
+- `src/server/files.py` con `usable_file` compartido; `list_available_models()`
+  ya lo usa para `path` y `ple_file`.
+
+## v0.2 — Cierre de la fundación (implementación del ADR-001)
+
+### Resolución de motor (ADR-001 D1)
+
+- [ ] Resolvedor compartido para `setup.sh` y `start-server.sh`: env →
+      registro → PATH → build local → compilar como último recurso.
+- [ ] `setup.sh` deja de compilar llama.cpp cuando existe un binario válido.
+- [ ] `status.py` y el Lab reportan ruta, fuente y motivo del motor; si no hay
+      motor, muestran el siguiente paso concreto en vez de solo el binario
+      faltante.
+
+### Integridad de visión (brechas del QA)
+
+- [ ] `list_available_models()` valida `mmproj` con `usable_file`; un modelo
+      `vision: true` sin proyector no se anuncia como disponible.
+- [ ] `get_model_config()` absolutiza `mmproj` con la misma regla que `path`,
+      `draft_model` y `ple_file`.
+- [ ] Prueba de regresión: `status.py` ante 401 nunca presenta el fallback como
+      runtime ni como modelo activo.
+
+### Onboarding con asistente (ADR-001 D4)
+
+- [ ] Entrada `role: setup` en `config/models.yaml.example`: Gemma 3 1B de
+      texto (`vision: false`, sin `mmproj`) y, como opción visual separada,
+      Gemma 3 4B+ con `mmproj` emparejado del mismo repositorio GGUF.
+- [ ] Nombres de archivo GGUF/mmproj confirmados en el repositorio de origen
+      antes de fijarlos en el registro; los del ADR son objetivos de
+      configuración.
+- [ ] `scripts/assistant.py`: flujo guiado e idempotente — detectar entorno →
+      resolver motor → presentar presupuesto y reserva del sistema → descarga
+      explícita → actualizar el registro local ignorado con backup → arranque
+      loopback → verificación de `/health` y `/v1/models`.
+- [ ] El asistente no acepta licencias, no guarda tokens, no expone LAN y no
+      anuncia como cargado un modelo que solo está en YAML.
+- [ ] Smoke opcional `--vision`: PNG 1×1 → HTTP 200 con contenido no vacío
+      cuando el modelo activo anuncie visión; `make smoke` sigue pasando.
+
+### Documentación de plataformas (ADR-001 D2)
+
+- [ ] `docs/operations.md`: WSL2 como ruta Windows soportada; matriz macOS
+      (Homebrew primero), Linux CPU (build por defecto) y CUDA opt-in; lista
+      del trabajo nativo diferido.
+
+## v0.3 — Validación y recomendador
+
+- [ ] Validar estimaciones por arquitectura de modelo y contexto, incluyendo
+      margen de seguridad y memoria disponible bajo carga: medir RSS, KV cache
+      y pico de carga en macOS y Linux, y registrar el tamaño real de los
+      archivos descargados.
+- [ ] Lab presenta recomendaciones, requisitos y comandos para los perfiles de
+      8, 12, 16 y 32+ GiB.
+- [ ] Validar instalaciones limpias en Apple Silicon y Linux x86_64 con y sin
+      CUDA.
+- [ ] Recomendaciones de versiones de drivers y motores; distinguir datos
+      detectados de supuestos en el Lab y en la salida JSON del recomendador.
+- [ ] Contrato de adaptador de backend documentado y versionado (resolución de
+      modelo activo, inicio, salud, catálogo, contexto y formato de errores)
+      para llama.cpp, Splash y mirai/uzu; habilita los motores opcionales de
+      ADR-001 D3.
+
+## Diferido (sin fecha)
+
+- Windows nativo: rama de detección en `src/lab/hardware.py`, gestión de PIDs
+  con `Get-NetTCPConnection` y validación del proceso dueño, RAM vía APIs de
+  Windows en el recomendador Rust, alternativa a `make`, y revisión de scripts
+  de setup, arranque, apagado y descarga en una instalación limpia
+  (ADR-001 D2).
+- Integración de Ollama y otros motores opcionales: solo después del contrato
+  de adaptador, resolviendo las tres fricciones de ADR-001 D3 (modelo activo
+  único, ausencia de `/props`, registro y ciclo de vida propios).
+- Descarga parcial de capas y configuraciones multi-GPU en Linux: fuera del
+  esquema v1 del recomendador; requeriría un `hardware.json` v2 documentado.
+
+## Principios permanentes
+
+- El proxy permanece agnóstico al modelo y al motor; las respuestas JSON y SSE
+  se preservan intactas.
+- Las recomendaciones son estimaciones; los esquemas de entrada y salida se
+  documentan y versionan.
+- Nunca descargar ni borrar pesos sin petición explícita; la aceptación de
+  licencias y las credenciales quedan bajo control de la persona.
+- Plataformas explícitas: reportar campos de hardware desconocidos en vez de
+  adivinar.
+- Loopback por defecto; acceso LAN solo con host explícito y
+  `LIVETOKENS_API_KEY`.
