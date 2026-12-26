@@ -78,3 +78,48 @@ models:
     ctx_size: 16384
     output_tokens: 2048
 
+  # Onboarding entries (role: setup) used by scripts/assistant.py (ADR-001 D4).
+  # They are bootstrap helpers, not part of profiles/hardware.json or the
+  # recommended profiles. Weights are never downloaded automatically; the
+  # exact commands are printed by the assistant. Gemma uses the Google terms
+  # (https://ai.google.dev/gemma/terms); Hugging Face access may require
+  # accepting them with your own account — the assistant never does that.
+  #
+  # Text onboarding model (Gemma 3 1B has NO vision support; never add
+  # `vision: true` or `mmproj` to this entry):
+  #   bash scripts/download-model.sh ggml-org/gemma-3-1b-it-GGUF gemma-3-1b-it-Q4_K_M.gguf
+  #
+  # Optional visual guide (Gemma 3 4B+; model and projector must match):
+  #   bash scripts/download-model.sh ggml-org/gemma-3-4b-it-GGUF gemma-3-4b-it-Q4_K_M.gguf
+  #   bash scripts/download-model.sh ggml-org/gemma-3-4b-it-GGUF mmproj-model-f16.gguf gemma-3-4b-mmproj-f16.gguf
+  gemma-3-1b-it-setup:
+    role: setup
+    runtime: llama.cpp
+    path: models/gemma-3-1b-it-Q4_K_M.gguf
+    alias: gemma-3-1b-it-setup
+    source: ggml-org/gemma-3-1b-it-GGUF
+    quantization: Q4_K_M
+    description: "Asistente de onboarding de texto; perfil ligero"
+    vision: false
+    ctx_size: 4096
+    context_profile: context-4k
+    output_tokens: 512
+    reasoning: false
+    tags: [setup, onboarding, text, low-memory]
+
+  gemma-3-4b-it-setup-vision:
+    role: setup
+    runtime: llama.cpp
+    path: models/gemma-3-4b-it-Q4_K_M.gguf
+    mmproj: models/gemma-3-4b-mmproj-f16.gguf
+    alias: gemma-3-4b-it-setup-vision
+    source: ggml-org/gemma-3-4b-it-GGUF
+    quantization: Q4_K_M
+    description: "Guía visual opcional; modelo y proyector emparejados"
+    vision: true
+    ctx_size: 8192
+    context_profile: context-8k
+    output_tokens: 512
+    reasoning: false
+    tags: [setup, onboarding, vision]
+

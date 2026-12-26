@@ -43,46 +43,53 @@ Fuera del alcance:
 
 ## v0.2 — Cierre de la fundación (implementación del ADR-001)
 
+Implementado. Suite ampliada a 47 tests Python (resolvedor, integridad de
+visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
+3 tests Rust (selección de perfiles pequeños).
+
 ### Resolución de motor (ADR-001 D1)
 
-- [ ] Resolvedor compartido para `setup.sh` y `start-server.sh`: env →
-      registro → PATH → build local → compilar como último recurso.
-- [ ] `setup.sh` deja de compilar llama.cpp cuando existe un binario válido.
-- [ ] `status.py` y el Lab reportan ruta, fuente y motivo del motor; si no hay
+- [x] Resolvedor compartido para `setup.sh` y `start-server.sh`: env →
+      registro → PATH → build local → compilar como último recurso
+      (`src/server/engine.py`; `status.py` y el Lab lo consumen también).
+- [x] `setup.sh` deja de compilar llama.cpp cuando existe un binario válido
+      (`--build` fuerza la compilación local).
+- [x] `status.py` y el Lab reportan ruta, fuente y motivo del motor; si no hay
       motor, muestran el siguiente paso concreto en vez de solo el binario
       faltante.
 
 ### Integridad de visión (brechas del QA)
 
-- [ ] `list_available_models()` valida `mmproj` con `usable_file`; un modelo
+- [x] `list_available_models()` valida `mmproj` con `usable_file`; un modelo
       `vision: true` sin proyector no se anuncia como disponible.
-- [ ] `get_model_config()` absolutiza `mmproj` con la misma regla que `path`,
+- [x] `get_model_config()` absolutiza `mmproj` con la misma regla que `path`,
       `draft_model` y `ple_file`.
-- [ ] Prueba de regresión: `status.py` ante 401 nunca presenta el fallback como
-      runtime ni como modelo activo.
+- [x] Prueba de regresión: `status.py` ante 401 nunca presenta el fallback como
+      runtime ni como modelo activo (`test_status_reports_401_without_fallback`).
 
 ### Onboarding con asistente (ADR-001 D4)
 
-- [ ] Entrada `role: setup` en `config/models.yaml.example`: Gemma 3 1B de
+- [x] Entrada `role: setup` en `config/models.yaml.example`: Gemma 3 1B de
       texto (`vision: false`, sin `mmproj`) y, como opción visual separada,
       Gemma 3 4B+ con `mmproj` emparejado del mismo repositorio GGUF.
-- [ ] Nombres de archivo GGUF/mmproj confirmados en el repositorio de origen
+- [x] Nombres de archivo GGUF/mmproj confirmados en el repositorio de origen
       antes de fijarlos en el registro; los del ADR son objetivos de
       configuración.
-- [ ] `scripts/assistant.py`: flujo guiado e idempotente — detectar entorno →
+- [x] `scripts/assistant.py`: flujo guiado e idempotente — detectar entorno →
       resolver motor → presentar presupuesto y reserva del sistema → descarga
       explícita → actualizar el registro local ignorado con backup → arranque
       loopback → verificación de `/health` y `/v1/models`.
-- [ ] El asistente no acepta licencias, no guarda tokens, no expone LAN y no
+- [x] El asistente no acepta licencias, no guarda tokens, no expone LAN y no
       anuncia como cargado un modelo que solo está en YAML.
-- [ ] Smoke opcional `--vision`: PNG 1×1 → HTTP 200 con contenido no vacío
+- [x] Smoke opcional `--vision`: PNG 1×1 → HTTP 200 con contenido no vacío
       cuando el modelo activo anuncie visión; `make smoke` sigue pasando.
 
 ### Documentación de plataformas (ADR-001 D2)
 
-- [ ] `docs/operations.md`: WSL2 como ruta Windows soportada; matriz macOS
+- [x] `docs/operations.md`: WSL2 como ruta Windows soportada; matriz macOS
       (Homebrew primero), Linux CPU (build por defecto) y CUDA opt-in; lista
-      del trabajo nativo diferido.
+      del trabajo nativo diferido; fricciones de Ollama (D3) y uso del
+      asistente (D4).
 
 ## v0.3 — Validación y recomendador
 

@@ -22,6 +22,10 @@ estimaciones y comandos; `make recommend ARGS="--json"` devuelve JSON. Descarga
 los pesos por separado y configura sus rutas en `config/models.yaml`, que es
 local e ignorado por Git.
 
+Para un onboarding guiado (motor, presupuesto, descarga y primer arranque
+loopback), ejecuta `python scripts/assistant.py`. El asistente no acepta
+licencias, no guarda tokens y no descarga nada por su cuenta.
+
 Para arrancar un backend configurado y el proxy:
 
 ```sh

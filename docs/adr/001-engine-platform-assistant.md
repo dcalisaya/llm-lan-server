@@ -271,23 +271,23 @@ sin reemplazarlos por valores de configuración.
 
 ## Criterios de aceptación
 
-- [ ] `setup.sh` y `start-server.sh` usan el mismo resolvedor y respetan el
+- [x] `setup.sh` y `start-server.sh` usan el mismo resolvedor y respetan el
   orden D1; `status.py` y Lab informan ruta, fuente y motivo.
-- [ ] En macOS, el setup encuentra primero la instalación Homebrew; en Linux
+- [x] En macOS, el setup encuentra primero la instalación Homebrew; en Linux
   CPU no activa CUDA y el build CUDA solo se realiza por opt-in.
-- [ ] La documentación de Windows prescribe WSL2 para v1 y lista el trabajo
+- [x] La documentación de Windows prescribe WSL2 para v1 y lista el trabajo
   nativo diferido de D2.
-- [ ] Ningún motor opcional se presenta como soportado antes del contrato de
+- [x] Ningún motor opcional se presenta como soportado antes del contrato de
   adaptador; Ollama documenta sus tres fricciones de D3.
-- [ ] Gemma 3 1B se registra como `role: setup`, texto y sin `mmproj`; la opción
+- [x] Gemma 3 1B se registra como `role: setup`, texto y sin `mmproj`; la opción
   visual usa 4B+ con `vision: true` y proyector emparejado, fuera de
   `hardware.json` v1.
-- [ ] `list_available_models()` y `get_model_config()` validan y absolutizan
+- [x] `list_available_models()` y `get_model_config()` validan y absolutizan
   `mmproj`; el downloader admite nombre destino opcional, no sobrescribe un
   archivo existente y verifica el archivo descargado.
-- [ ] `assistant.py` implementa el flujo D4 de forma idempotente, no acepta
+- [x] `assistant.py` implementa el flujo D4 de forma idempotente, no acepta
   licencias ni expone LAN, y verifica salud/catálogo antes de confirmar éxito.
-- [ ] Las pruebas cubren resolvedor y motivo, perfiles pequeños, archivos de
+- [x] Las pruebas cubren resolvedor y motivo, perfiles pequeños, archivos de
   modelo/proyector vacíos o ausentes, 401 sin fallback y un onboarding simulado
   sin descargar pesos ni arrancar un motor real.
 

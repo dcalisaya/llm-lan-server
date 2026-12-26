@@ -10,6 +10,95 @@ bash scripts/download-model.sh <hugging-face-repo> <filename> [destination-name]
 
 El script requiere la CLI `hf` (`python3 -m pip install -U huggingface_hub`). Revisa la procedencia y declara la ruta exacta en el registro ignorado. La primera ejecución de un motor puede ocupar memoria y almacenamiento importantes.
 
+Para la instalación completa con motor de inferencia usa `make setup` (`scripts/setup.sh`). El asistente guiado de onboarding (`python scripts/assistant.py`) conecta detección de hardware, motor, descarga y primer arranque; ver la sección «Asistente de configuración».
+
+## Motores: resolución del binario
+
+`scripts/setup.sh`, `scripts/start-server.sh`, `scripts/status.py` y el Lab comparten un único resolvedor (`src/server/engine.py`, ADR-001 D1). El orden de prioridad es:
+
+1. `LLAMA_CPP_PATH` del entorno (o de `.env`).
+2. `llama_cpp_path` del modelo activo en el registro local (`config/models.yaml`).
+3. `llama-server` encontrado en `PATH` (incluye Homebrew).
+4. Binario local `llama.cpp/build/bin/llama-server` del repositorio.
+5. Compilar desde el código fuente, solo como último recurso.
+
+`setup.sh` no compila si ya existe un binario utilizable; imprime la fuente y la ruta elegidas. Para forzar una compilación local a pesar de ello, ejecuta `bash scripts/setup.sh --build`. El resolvedor verifica que la ruta sea ejecutable y reporta la fuente (`env`, `registry`, `path`, `local-build`) y el motivo; si ninguna fuente funciona, indica el siguiente paso concreto en lugar de fallar con «binario faltante». `status.py` y el Lab muestran la misma información.
+
+`make setup-local` prepara el proxy y el registro sin compilar nada.
+
+## Plataformas admitidas
+
+| Plataforma | Ruta soportada en v1 | Política |
+| --- | --- | --- |
+| macOS (Apple Silicon) | Homebrew | `brew install llama.cpp` como primera opción; el resolvedor encuentra `llama-server` en `PATH`. Compilar localmente solo como último recurso (`scripts/setup.sh --build`). |
+| Linux CPU | Build local | `scripts/setup.sh` compila `llama-server` con CMake y configuración CPU por defecto, sin dependencias CUDA. |
+| Linux NVIDIA | CUDA opt-in | CUDA solo por configuración explícita: `GGML_CUDA=ON` y, si hace falta, `CMAKE_CUDA_ARCHITECTURES`, `CUDA_COMPILER` y `CUDA_TOOLKIT_ROOT` en `.env`. Requiere toolkit de CUDA instalado; no es requisito para CPU. |
+| Windows | WSL2 | Ver «Windows con WSL2» abajo. Windows nativo queda fuera de v1. |
+
+### Windows con WSL2
+
+En v1, Windows se soporta dentro de WSL2: el backend, los scripts de servicio y el proxy se ejecutan dentro de Linux. Pasos:
+
+1. Instala WSL2 con Ubuntu: `wsl --install -d Ubuntu` (PowerShell como administrador).
+2. Dentro de Ubuntu, instala las dependencias: `sudo apt update && sudo apt install -y build-essential cmake git python3 python3-venv python3-pip curl`.
+3. Clona el repositorio dentro del sistema de archivos Linux (no en `/mnt/c/`) y ejecuta `make setup-local`.
+4. Para el motor: `brew install llama.cpp` si instalas Homebrew para Linux, o `bash scripts/setup.sh` para compilar.
+
+Los comandos `make` del repositorio funcionan dentro de WSL2. Fuera de WSL2 (PowerShell nativo) no hay soporte en v1: no hay `make`, ni `lsof`/`sysctl`, y la detección de RAM/GPU del recomendador depende de `/proc/meminfo` o `sysctl`.
+
+### Trabajo nativo de Windows (diferido)
+
+Antes de incorporar Windows nativo hará falta (ADR-001 D2):
+
+- Añadir una rama de detección Windows en `src/lab/hardware.py`.
+- Sustituir la gestión de PID basada en herramientas Unix por consultas con `Get-NetTCPConnection` y validación del proceso dueño.
+- Leer RAM desde APIs de Windows en el recomendador Rust, sin depender de `/proc/meminfo` ni `sysctl`.
+- Ofrecer una alternativa a `make`, o documentar e implementar una capa de comandos equivalente para PowerShell.
+- Revisar los scripts de setup, inicio, apagado y descarga en una instalación Windows limpia.
+
+## Motores opcionales
+
+llama.cpp es el motor base en v1. Splash y mirai/uzu pueden seguir usándose cuando estén instalados en Apple Silicon, pero su soporte no cambia el contrato público del proxy.
+
+Ollama se considerará después de definir el contrato de adaptador del backend (resolución de modelo activo, inicio y salud, catálogo, contexto y formato de errores). Sus tres fricciones conocidas que el contrato debe resolver (ADR-001 D3):
+
+- Puede tener varios modelos instalados; el contrato debe identificar cuál está cargado y cómo seleccionarlo sin alterar el ID estable del proxy.
+- No implementa el endpoint `/props` de llama.cpp; el adaptador debe obtener contexto y metadatos de otra fuente o declarar que no están disponibles.
+- Tiene su propio registro y ciclo de vida de modelos; no se debe fingir que usa `config/models.yaml` ni mezclar descargas sin una regla de ownership clara.
+
+Se descartan para v1: **vLLM** (su ruta óptima es CUDA/Linux y eleva los requisitos de instalación para los perfiles de 8–16 GiB), **SGLang** (pila de serving orientada a GPUs que no aporta al onboarding local de bajo consumo), **LM Studio** (aplicación de escritorio con ciclo de vida propio) y **candle** (biblioteca, no motor HTTP intercambiable).
+
+## Asistente de configuración
+
+`python scripts/assistant.py` ejecuta un flujo guiado e idempotente de onboarding (ADR-001 D4): detecta plataforma, RAM, GPU y herramientas; resuelve el motor; presenta el perfil y el presupuesto con la reserva del sistema; guía la descarga; actualiza el registro local ignorado con backup; arranca el backend en loopback y verifica `/health` y `/v1/models` antes de anunciar éxito.
+
+```sh
+python scripts/assistant.py            # flujo guiado
+python scripts/assistant.py --check    # diagnóstico de solo lectura
+python scripts/assistant.py --vision   # opción visual (Gemma 3 4B+) en lugar del texto
+```
+
+El asistente no acepta licencias, no guarda tokens, no expone LAN y no descarga nada por su cuenta: la descarga queda bajo tu control con `scripts/download-model.sh` y tu propia sesión de Hugging Face.
+
+### Modelos de onboarding (role: setup)
+
+El registro compartido incluye dos entradas `role: setup` (fuera de `profiles/hardware.json` y su esquema v1):
+
+- `gemma-3-1b-it-setup`: asistente de texto ligero. **Gemma 3 1B no admite visión**; nunca declares `vision: true` ni `mmproj` en esta entrada. Presupuesto estimado: 1.7–2.5 GiB de uso; el perfil de 8 GiB reserva 2.5 GiB para el sistema.
+
+  ```sh
+  bash scripts/download-model.sh ggml-org/gemma-3-1b-it-GGUF gemma-3-1b-it-Q4_K_M.gguf
+  ```
+
+- `gemma-3-4b-it-setup-vision`: guía visual opcional, con modelo y proyector emparejados (estimación 4.0–6.0 GiB). Verifica el nombre y tamaño reales en Hugging Face antes de descargar; el nombre destino explícito evita colisiones entre proyectores `mmproj-model-f16.gguf`:
+
+  ```sh
+  bash scripts/download-model.sh ggml-org/gemma-3-4b-it-GGUF gemma-3-4b-it-Q4_K_M.gguf
+  bash scripts/download-model.sh ggml-org/gemma-3-4b-it-GGUF mmproj-model-f16.gguf gemma-3-4b-mmproj-f16.gguf
+  ```
+
+Gemma usa las condiciones de uso de Google (<https://ai.google.dev/gemma/terms>), no una licencia Apache/MIT. El acceso en Hugging Face puede requerir aceptar la licencia con tu propia cuenta; el asistente no automatiza esa aceptación. Un modelo `vision: true` sin proyector utilizable no se anuncia como disponible (`list_available_models` lo excluye). Para verificar imágenes de un modelo visual: `python scripts/smoke.py --vision` (un modelo de solo texto debe fallar, nunca pasar en silencio).
+
 ## Recomendar y arrancar
 
 ```sh
@@ -24,7 +113,7 @@ Las recomendaciones estiman memoria para pesos, runtime y KV cache y reservan me
 
 ## Clientes
 
-Usa `http://127.0.0.1:8082/v1` en clientes locales. El proxy expone un ID estable y redirige las solicitudes al modelo activo. Comprueba `/health` antes de enviar completions.
+Usa `http://127.0.0.1:8082/v1` en clientes locales. El proxy expone un ID estable y redirige las solicitudes al modelo activo. Comprueba `/health` antes de enviar completions. Los clientes se conectan al proxy, nunca directamente al backend.
 
 ## Acceso LAN
 
@@ -42,4 +131,4 @@ No publiques la clave ni la guardes en archivos versionados. El Lab permanece en
 
 ## Detener y revisar
 
-Usa `make logs` para los registros locales y `make down` para detener los servicios. Modelos, logs y secretos permanecen fuera del control de versiones.
+Usa `make logs` para los registros locales y `make down` para detener los servicios. Modelos, logs y secretos permanecen fuera del control de versiones. El registro local `config/models.yaml` está ignorado por Git; el asistente crea backups `config/models.yaml.bak-*` antes de modificarlo (también ignorados).
