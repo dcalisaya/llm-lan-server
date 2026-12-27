@@ -5,7 +5,6 @@ Proxies requests to the selected local inference backend.
 
 from contextlib import asynccontextmanager
 import os
-from pathlib import Path
 import secrets
 import time
 
@@ -13,6 +12,7 @@ import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 
+from .adapters import get_adapter
 from .config import (
     get_effective_profile,
     get_public_model_id,
@@ -216,80 +216,105 @@ async def health():
     }
 
 
-@app.get("/runtime")
-async def runtime():
-    """Report the model and context loaded by the active inference backend."""
-    try:
-        resp = await app.state.http.get("/props")
-        resp.raise_for_status()
-        props = resp.json()
-    except (httpx.RequestError, httpx.HTTPStatusError) as exc:
-        # Splash does not implement llama.cpp's /props endpoint; its OpenAI
-        # model catalog reports the loaded model and effective context.
-        try:
-            models_resp = await app.state.http.get("/v1/models")
-            models_resp.raise_for_status()
-            models = models_resp.json().get("data", [])
-            model_entry = models[0] if models else {}
-            if not model_entry:
-                raise ValueError("backend returned an empty model catalog")
-            context = (
-                model_entry.get("max_model_len")
-                or model_entry.get("context_length")
-                or model_entry.get("max_context_length")
-                or 0
-            )
-            return {
-                "schema_version": RUNTIME_SCHEMA_VERSION,
-                "status": "ok",
-                "backend": "splash",
-                "source": "/v1/models",
-                "model": model_entry.get("id", "unknown"),
-                "context": int(context),
-                "slots": 1,
-                "model_path": None,
-                "build_info": "Splash",
-            }
-        except (httpx.RequestError, httpx.HTTPStatusError, ValueError, TypeError) as fallback_exc:
-            logger.error("Could not read inference runtime properties: %s", fallback_exc)
-            raise HTTPException(
-                status_code=503,
-                detail="Inference runtime properties unavailable",
-            ) from exc
+def _catalog_runtime_payload(info):
+    """Map a catalog-only RuntimeInfo to the /runtime shape Splash reports.
 
-    settings = props.get("default_generation_settings") or {}
-    model = props.get("model_alias") or props.get("model")
-    if not model:
-        try:
-            models_resp = await app.state.http.get("/v1/models")
-            models_resp.raise_for_status()
-            models = models_resp.json().get("data", [])
-            if len(models) == 1:
-                model = models[0].get("id")
-        except (httpx.RequestError, httpx.HTTPStatusError, ValueError):
-            pass
-    if not model and props.get("model_path"):
-        model = Path(str(props["model_path"])).stem
-    model_name, model_cfg, profile = _effective_runtime_model(model)
+    The legacy shape is part of the public contract and must not change:
+    Splash reports a single slot and an integer context (0 when the catalog
+    does not declare one), and ``build_info`` carries the engine label.
+    """
     return {
         "schema_version": RUNTIME_SCHEMA_VERSION,
         "status": "ok",
-        "backend": "llama.cpp",
-        "source": "/props",
-        "model": model or "unknown",
-        "context": int(settings.get("n_ctx", 0)),
+        "backend": info.backend,
+        "source": info.source,
+        "model": info.model or "unknown",
+        "context": int(info.context or 0),
+        "slots": 1,
+        "model_path": None,
+        "build_info": info.build_info,
+    }
+
+
+def _props_runtime_payload(info, model_name, model_cfg, profile, default_output_tokens):
+    """Map a /props RuntimeInfo to the /runtime shape llama.cpp reports.
+
+    Registry-derived fields (max_output_tokens, reasoning, vision, model_name)
+    come from the local model registry, not from the backend; the backend
+    fields come from the adapter's neutral RuntimeInfo.
+    """
+    return {
+        "schema_version": RUNTIME_SCHEMA_VERSION,
+        "status": "ok",
+        "backend": info.backend,
+        "source": info.source,
+        "model": info.model or "unknown",
+        "context": int(info.context or 0),
         "max_output_tokens": int(
-            profile.get("output_tokens", get_server_config()["defaults"]["output_tokens"])
+            profile.get("output_tokens", default_output_tokens)
         ),
         "reasoning": bool(profile.get("reasoning", False)),
         "reasoning_effort": profile.get("reasoning_effort"),
         "reasoning_budget": profile.get("reasoning_budget"),
         "vision": bool(model_cfg.get("vision") or model_cfg.get("mmproj")),
-        "slots": int(props.get("total_slots", 0)),
+        "slots": int(info.slots or 0),
         "model_name": model_name,
-        "model_path": props.get("model_path"),
-        "build_info": props.get("build_info"),
+        "model_path": info.model_path,
+        "build_info": info.build_info,
     }
+
+
+@app.get("/runtime")
+async def runtime():
+    """Report the model and context loaded by the active inference backend.
+
+    Backend payloads are interpreted through the adapter contract
+    (``get_adapter``); the response shapes below are the historical ones and
+    must stay byte-identical for clients.
+    """
+    info = None
+    try:
+        resp = await app.state.http.get("/props")
+        resp.raise_for_status()
+        props = resp.json()
+        catalog_payload = None
+        if not (props.get("model_alias") or props.get("model")):
+            # /props may omit the alias; a single catalog entry names it.
+            try:
+                models_resp = await app.state.http.get("/v1/models")
+                models_resp.raise_for_status()
+                catalog_payload = models_resp.json()
+            except (httpx.RequestError, httpx.HTTPStatusError, ValueError):
+                catalog_payload = None
+        info = get_adapter("llama.cpp").parse_runtime(props, catalog_payload)
+    except (httpx.RequestError, httpx.HTTPStatusError):
+        info = None
+
+    if info is not None:
+        model = info.model if info.model != "unknown" else None
+        model_name, model_cfg, profile = _effective_runtime_model(model)
+        return _props_runtime_payload(
+            info,
+            model_name,
+            model_cfg,
+            profile,
+            get_server_config()["defaults"]["output_tokens"],
+        )
+
+    # Splash and mirai do not implement llama.cpp's /props endpoint; their
+    # OpenAI model catalog reports the loaded model and effective context.
+    try:
+        models_resp = await app.state.http.get("/v1/models")
+        models_resp.raise_for_status()
+        catalog_payload = models_resp.json()
+        info = get_adapter("splash").parse_runtime(None, catalog_payload)
+    except (httpx.RequestError, httpx.HTTPStatusError, ValueError, TypeError) as fallback_exc:
+        logger.error("Could not read inference runtime properties: %s", fallback_exc)
+        raise HTTPException(
+            status_code=503,
+            detail="Inference runtime properties unavailable",
+        ) from fallback_exc
+    return _catalog_runtime_payload(info)
 
 
 # ── Models ─────────────────────────────────────────────────────────────
@@ -445,8 +470,9 @@ async def _backend_model_catalog():
     """Return (served ids, active id) from the backend /v1/models.
 
     Splash lists the loaded upstream id plus served aliases (entries with a
-    ``root`` field); the first entry without ``root`` is the active model.
-    Failures are not cached so a backend restart is picked up immediately.
+    ``root`` field); the adapter contract resolves the active model as the
+    first entry without ``root``. Failures are not cached so a backend
+    restart is picked up immediately.
     """
     now = time.monotonic()
     cached = app.state.model_catalog
@@ -455,21 +481,15 @@ async def _backend_model_catalog():
     try:
         resp = await app.state.http.get("/v1/models")
         resp.raise_for_status()
-        data = resp.json().get("data")
+        catalog = get_adapter().parse_catalog(resp.json())
     except (httpx.RequestError, httpx.HTTPStatusError, ValueError, TypeError):
         return None, None
-    entries = [
-        item
-        for item in (data if isinstance(data, list) else [])
-        if isinstance(item, dict)
-        and isinstance(item.get("id"), str)
-        and item["id"].strip()
-    ]
-    served = frozenset(item["id"] for item in entries)
-    canonical = [item["id"] for item in entries if not item.get("root")]
-    active = (canonical or [item["id"] for item in entries])[0] if entries else None
-    app.state.model_catalog = (served, active, now + MODEL_CATALOG_TTL)
-    return served, active
+    app.state.model_catalog = (
+        catalog.served_ids,
+        catalog.active_id,
+        now + MODEL_CATALOG_TTL,
+    )
+    return catalog.served_ids, catalog.active_id
 
 
 async def _normalize_model(body: dict) -> None:

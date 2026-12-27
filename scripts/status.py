@@ -13,6 +13,7 @@ from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.server.adapters import get_adapter
 from src.server.engine import resolve_engine
 from src.server.files import usable_file
 
@@ -111,9 +112,16 @@ def main() -> int:
     backend_health = http_json(f"{backend_url}/health")
     if backend_health is None and backend_kind in ("splash", "mirai"):
         # Splash and mirai may expose the loaded model through the OpenAI
-        # catalog instead of llama.cpp's /health endpoint.
+        # catalog instead of llama.cpp's /health endpoint. The adapter
+        # contract defines that health rule: HTTP 200 plus a non-empty
+        # catalog (never invented, never guessed).
         catalog = http_json(f"{backend_url}/v1/models")
-        backend_health = {"status": "ok"} if catalog and catalog.get("data") else None
+        backend_health = (
+            {"status": "ok"}
+            if catalog is not None
+            and get_adapter(backend_kind).parse_health(200, catalog)
+            else None
+        )
 
     selected = "unavailable: API authentication failed (HTTP 401)" if runtime_auth_error else (
         (runtime or {}).get("model")

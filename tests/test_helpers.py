@@ -134,6 +134,95 @@ def test_get_model_config_absolutizes_mmproj(monkeypatch, tmp_path):
     assert config.get_model_config("m")["mmproj"] == "/abs/mm.gguf"
 
 
+def test_catalog_runtime_payload_pins_legacy_splash_shape():
+    """The /runtime splash shape is public contract; the migration must not change it."""
+    from src.server.adapters import RuntimeInfo
+    from src.server.app import RUNTIME_SCHEMA_VERSION, _catalog_runtime_payload
+
+    info = RuntimeInfo(
+        backend="splash",
+        source="/v1/models",
+        model="unsloth/model:Q4",
+        context=131072,
+        build_info="Splash",
+    )
+    assert _catalog_runtime_payload(info) == {
+        "schema_version": RUNTIME_SCHEMA_VERSION,
+        "status": "ok",
+        "backend": "splash",
+        "source": "/v1/models",
+        "model": "unsloth/model:Q4",
+        "context": 131072,
+        "slots": 1,
+        "model_path": None,
+        "build_info": "Splash",
+    }
+    # An unavailable context degrades to 0, never null (legacy shape).
+    no_context = RuntimeInfo(
+        backend="mirai", source="/v1/models", model="m", unavailable=("context",)
+    )
+    assert _catalog_runtime_payload(no_context)["context"] == 0
+
+
+def test_props_runtime_payload_maps_backend_and_registry_fields():
+    from src.server.adapters import RuntimeInfo
+    from src.server.app import _props_runtime_payload
+
+    info = RuntimeInfo(
+        backend="llama.cpp",
+        source="/props",
+        model="gemma",
+        context=4096,
+        slots=2,
+        model_path="/m/gemma.gguf",
+        build_info="b13368",
+    )
+    profile = {
+        "output_tokens": 512,
+        "reasoning": True,
+        "reasoning_effort": "low",
+        "reasoning_budget": 100,
+    }
+    cfg = {"vision": True, "mmproj": "/m/mm.gguf"}
+    payload = _props_runtime_payload(info, "gemma-key", cfg, profile, 8192)
+    assert payload["backend"] == "llama.cpp"
+    assert payload["source"] == "/props"
+    assert payload["model"] == "gemma"
+    assert payload["context"] == 4096
+    assert payload["slots"] == 2
+    assert payload["model_path"] == "/m/gemma.gguf"
+    assert payload["build_info"] == "b13368"
+    # Registry-derived fields.
+    assert payload["max_output_tokens"] == 512
+    assert payload["reasoning"] is True
+    assert payload["reasoning_effort"] == "low"
+    assert payload["reasoning_budget"] == 100
+    assert payload["vision"] is True
+    assert payload["model_name"] == "gemma-key"
+
+    # Missing registry values fall back to the server defaults.
+    fallback = _props_runtime_payload(info, None, {}, {}, 8192)
+    assert fallback["max_output_tokens"] == 8192
+    assert fallback["reasoning"] is False
+    assert fallback["reasoning_effort"] is None
+    assert fallback["vision"] is False
+    assert fallback["model_name"] is None
+
+    # Unavailable backend fields degrade to integers, never null.
+    sparse = RuntimeInfo(
+        backend="llama.cpp",
+        source="/props",
+        model="unknown",
+        unavailable=("context", "slots", "model_path", "build_info"),
+    )
+    sparse_payload = _props_runtime_payload(sparse, None, {}, {}, 8192)
+    assert sparse_payload["model"] == "unknown"
+    assert sparse_payload["context"] == 0
+    assert sparse_payload["slots"] == 0
+    assert sparse_payload["model_path"] is None
+    assert sparse_payload["build_info"] is None
+
+
 def test_build_vision_body_embeds_valid_png():
     import base64
 

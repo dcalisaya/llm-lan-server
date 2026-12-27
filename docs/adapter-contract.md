@@ -58,6 +58,16 @@ contrato, un adaptador futuro debe:
 
 ## Estado de integración
 
-El proxy (`src/server/app.py`) aún conserva su lógica de detección propia.
-Migrarlo a `get_adapter` es trabajo posterior y debe mantener las respuestas
-JSON y SSE sin cambios, con las pruebas actuales como red de seguridad.
+El proxy (`src/server/app.py`) interpreta sus cargas de backend mediante
+`get_adapter`: `/runtime` parsea `/props` con el adaptador de llama.cpp (con
+respaldo del catálogo para el nombre del modelo) y la ruta de Splash/mirai con
+el adaptador de catálogo; `_backend_model_catalog` resuelve el modelo activo
+con `parse_catalog`. `scripts/status.py` usa la regla de salud del contrato
+para el respaldo de catálogo de Splash/mirai.
+
+Las formas de respuesta de `/runtime` y del catálogo público son contractuales
+y no cambiaron con la migración (pruebas de forma en `tests/test_helpers.py`,
+red de seguridad completa en la suite existente). El envoltorio de errores del
+proxy conserva su normalización propia (incluye `param` y `code` como cadena,
+con respaldo de texto crudo); el Lab no consume cargas de backend —solo el
+resolvedor de motor—, por lo que allí no hay nada que migrar.

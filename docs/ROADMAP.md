@@ -111,8 +111,11 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       ([adapter-contract.md](adapter-contract.md), `src/server/adapters.py`,
       16 tests) para llama.cpp, Splash y mirai/uzu; habilita los motores
       opcionales de ADR-001 D3.
-- [ ] Migrar el proxy, `status.py` y el Lab a `get_adapter` sin cambiar las
-      respuestas JSON ni SSE (hoy conservan su detección propia).
+- [x] Migrar el proxy, `status.py` y el Lab a `get_adapter` sin cambiar las
+      respuestas JSON ni SSE: `/runtime` y el catálogo del proxy usan los
+      adaptadores, `status.py` la regla de salud del contrato; el Lab no
+      consume cargas de backend (solo el resolvedor de motor). La
+      normalización de errores del proxy conserva su envoltorio propio.
 
 ## Diferido (sin fecha)
 
