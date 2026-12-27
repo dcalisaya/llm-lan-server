@@ -195,7 +195,8 @@ pruebas acotadas que aporten al piloto.
 Secuencia con dependencias:
 
 1. **Decisiones del propietario** (bloquean el piloto; opciones y
-   recomendación abajo).
+   recomendación abajo). Estado: D-P0.1 **decidida (opción a)**;
+   D-P0.2 y D-P0.3 pendientes.
 2. **Brechas v0.3 ejecutables ya**: build CPU-only en la RTX 5070 Ti (cierra
    el ítem «sin CUDA» de instalaciones limpias); instalación limpia Apple
    dedicada cuando exista equipo libre (no bloquea el piloto).
@@ -217,12 +218,11 @@ decisión del propietario).
 
 Decisiones que desbloquean el piloto:
 
-- **D-P0.1 Aplicación/flujo piloto.** Opciones: (a) flujo de desarrollo
-  existente con un cliente OpenAI-compatible (apuntar configuración, sin
-  modificar repos); (b) LiveCMS/LiveCore como cliente vía configuración de
-  endpoint (ADR-003 prohíbe modificar esos repos por este piloto).
-  Recomendación: (a) primero — menos superficie y tarea verificable rápida;
-  (b) después si (a) aporta.
+- **D-P0.1 Aplicación/flujo piloto — DECIDIDO (propietario, 2026-12-27):
+  opción (a).** Flujo de desarrollo existente con un cliente
+  OpenAI-compatible: apuntar la configuración del cliente al endpoint local
+  sin modificar repos. LiveCMS/LiveCore como cliente (opción b) sólo si (a)
+  aporta. La primera tarea verificable queda sujeta a D-P0.2.
 - **D-P0.2 Primera tarea verificable.** Opciones: extracción JSON con
   esquema en español sobre datos sintéticos, o tarea de código con prueba de
   aceptación. Recomendación: extracción JSON (resultado verificable trivial,
