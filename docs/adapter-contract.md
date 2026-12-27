@@ -42,18 +42,18 @@ son `None` cuando no están disponibles, y su nombre aparece en `unavailable`.
 | `splash` | `/v1/models` | `slots`, `model_path`; `context` si el catálogo no lo declara |
 | `mirai` | `/v1/models` | `slots`, `model_path`, `build_info`; `context` si no se declara |
 
-## Ollama (considerado; implementación pendiente de validación)
+## Ollama (implementado y validado; exposición pendiente de decisión)
 
-El contrato v1 está definido, por lo que la integración de Ollama puede
-considerarse (ADR-001 D3: «se considerará después de definir el contrato»).
-La ruta soportada es la de consola (`brew install ollama` + `ollama serve`),
-no la App de macOS: el repositorio opera motores por CLI/daemon y no depende
-de una GUI ni de su ciclo de vida propio (política de ADR-001 D3). Ollama no
-está instalado en las plataformas de referencia; el adaptador se implementará
-como parser puro (sin I/O, como los demás) y se registrará en `ADAPTERS` solo
-después de validarlo contra un daemon real. Hasta entonces
-`get_adapter("ollama")` lanza `KeyError` a propósito, y el onboarding no lo
-ofrece.
+El contrato v1 está definido, por lo que la integración de Ollama se
+consideró (ADR-001 D3: «se considerará después de definir el contrato»):
+`OllamaAdapter` está implementado como parser puro (sin I/O, como los demás),
+registrado en `ADAPTERS` y validado contra un daemon real (Ollama 0.40.26,
+macOS). La ruta soportada es la de consola (`brew install ollama` +
+`ollama serve`), no la App de macOS: el repositorio opera motores por
+CLI/daemon y no depende de una GUI ni de su ciclo de vida propio (política de
+ADR-001 D3). El onboarding aún no lo ofrece: exponerlo en el setup guiado, en
+los scripts de arranque y en la etiqueta de `/runtime` queda como decisión de
+producto (las tres fricciones ya están resueltas a nivel de adaptador).
 
 ### Fricciones de ADR-001 D3 y cómo las resuelve el adaptador
 
@@ -64,42 +64,62 @@ ofrece.
    cargados, `active_id = None` y el enrutamiento se niega a adivinar (igual
    que el smoke E2E). El catálogo público (`/v1/models`) lista instalados, no
    cargados, por lo que no sirve para seleccionar el activo.
-2. **Sin `/props`:** el contexto se obtiene de `POST /api/show` (clave
-   `model_info` con `<arch>.context_length`, o el blob `parameters` con
-   `num_ctx`/`context_length`); si ninguno está presente, se declara en
-   `unavailable`. Salud: `GET /api/version` (HTTP 200 = daemon vivo).
+2. **Sin `/props`:** el contexto efectivo se obtiene de la entrada de
+   `/api/ps` (`context_length`) y, como respaldo, de `POST /api/show`
+   (`model_info` con `<arch>.context_length`; `/api/show` es solo POST — GET
+   devuelve 405). Si ninguno está presente, se declara en `unavailable`.
+   Salud: `GET /api/version` (HTTP 200 con `version` = daemon vivo).
 3. **Ownership:** Ollama posee su biblioteca de modelos (`ollama pull`/`rm`).
    El adaptador y el proxy nunca descargan ni borran modelos ni leen
    `config/models.yaml` para Ollama; la descarga queda bajo control de la
    persona, igual que con `scripts/download-model.sh`.
 
-### Superficie esperada del adaptador (diseño)
+### Superficie del adaptador (implementada)
 
-- `parse_health(status, payload)` → HTTP 200 en `/api/version`.
+- `parse_health(status, payload)` → HTTP 200 con `version` en `/api/version`.
 - `parse_catalog(payload, loaded_payload=None)` → `served_ids` de `/v1/models`
   (instalados); `active_id` solo cuando `loaded_payload` (`/api/ps`) trae
-  exactamente un modelo. El segundo argumento es opcional: los adaptadores
-  existentes lo ignoran.
-- `parse_runtime(loaded_payload, show_payload)` → `model` desde el nombre en
-  `/api/ps`; `context` desde `/api/show` o `None` + `unavailable`.
+  exactamente un modelo (con cero o varios, `None`). El segundo argumento es
+  opcional: los adaptadores existentes lo ignoran.
+- `parse_runtime(runtime_payload, catalog_payload=None)` → `model` y
+  `context` desde `/api/ps` (contexto efectivo); respaldo desde `/api/show`
+  (`model_info`); `unavailable` para `slots`/`model_path`/`build_info`, que
+  Ollama no expone en esas cargas. Lanza `ValueError` si `/api/ps` no trae
+  exactamente un modelo cargado.
 - Errores: `normalize_error` del contrato. La capa OpenAI de Ollama emite
   forma OpenAI (incluido SSE compatible con el chat streaming), que se
-  conserva intacta; el paso del proxy no cambia.
+  conserva intacta; el paso del proxy no cambió (verificado con smoke E2E).
 
-### Checklist de validación (requiere daemon real)
+### Checklist de validación (daemon real: Ollama 0.40.26, macOS)
 
-- [ ] Instalar y arrancar Ollama (`brew install ollama` + `ollama serve`):
-      decisión de la persona; el repositorio no instala motores.
-- [ ] `ollama pull` de un modelo pequeño con sesión propia; confirmar nombres
-      y tamaños reales antes de fijarlos en cualquier registro.
-- [ ] Verificar las formas reales de `/api/ps`, `/api/show`, `/v1/models` y
-      `/api/version` contra el daemon y ajustar el parser a lo observado
-      (parseo defensivo + `unavailable` para lo no expuesto).
-- [ ] Probar con el proxy (ruta `/runtime` y enrutamiento de modelos) y
-      `make smoke`, incluido el fallo claro de `--vision` si el modelo no
-      anuncia visión.
-- [ ] Registrar en `ADAPTERS`, retirar el `KeyError` documentado y decidir si
-      entra en el onboarding (el ADR exige las tres fricciones resueltas).
+- [x] Instalación y arranque por consola (`brew install ollama` +
+      `ollama serve`); el daemon se detuvo tras validar. El modelo de prueba
+      `qwen3:0.6b` (522 653 767 B) queda en la biblioteca local de Ollama;
+      borrarlo es decisión de la persona.
+- [x] Formas reales verificadas: `/api/version`, `/api/tags`, `/v1/models`,
+      `/api/ps` (cargado y vacío) y `/api/show` (POST).
+- [x] `OllamaAdapter` con parseo defensivo + `unavailable`; 8 pruebas con las
+      formas capturadas (`tests/test_adapters.py`).
+- [x] E2E proxy→Ollama: smoke pasó (chat JSON + SSE, un modelo activo
+      resuelto); `--vision` falló claro (HTTP 400) sobre el modelo de solo
+      texto. `smoke.py` aceptó backends sin `/health` (señal de salud por
+      catálogo, la misma regla del proxy y de `status.py`).
+- [ ] Decisión de producto: exposición en onboarding, scripts de arranque y
+      etiqueta de `/runtime` (las fricciones están resueltas a nivel de
+      adaptador).
+
+### Hallazgos de la validación
+
+- `/api/ps` expone el contexto **efectivo** (`context_length`: 32768 para
+  qwen3:0.6b), `expires_at` (keep-alive de 5 minutos por defecto) y el
+  footprint de runtime (`size`/`size_vram`: ~4.2 GB para un modelo de 522 MB
+  con KV f16 a 32K — coherente con el modelo de caché KV medido en el ADR).
+- `/v1/models` lista modelos **instalados**, no cargados: nunca selecciona
+  el activo por sí solo.
+- Limitación preexistente: `/runtime` del proxy etiqueta como `splash` a los
+  backends de solo catálogo que llegan por el respaldo de `/props` (también
+  afecta a mirai). Conectar Ollama como backend de primera clase forma parte
+  de la decisión de exposición, no del contrato.
 
 ## Estado de integración
 

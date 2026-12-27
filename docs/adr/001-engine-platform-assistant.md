@@ -380,3 +380,17 @@ backend por defecto no se tocó):
   `/health` y `/v1/models`), incluido el humo E2E con proxy y el fallo claro
   de `smoke --vision` sobre el modelo de solo texto. Las corridas en Linux y
   con más modelos quedan pendientes (ítem v0.3 del ROADMAP).
+
+## Adenda: adaptador Ollama (v0.3)
+
+Tras definir el contrato v1, `OllamaAdapter` se implementó y validó contra un
+daemon real (Ollama 0.40.26, macOS). Las tres fricciones de D3 quedaron
+resueltas a nivel de adaptador: el modelo activo sale de `/api/ps` (con
+negativa a adivinar si hay cero o varios modelos cargados), el contexto
+efectivo de `/api/ps`/`/api/show` (POST-only), y la ownership queda en la
+biblioteca de Ollama (`ollama pull`/`rm`; el repositorio nunca descarga ni
+borra). El E2E proxy→Ollama pasó (chat JSON + SSE; `smoke.py` ahora acepta
+backends sin `/health` con la regla de salud por catálogo) y `--vision`
+falló claro (HTTP 400) sobre el modelo de solo texto. La exposición en
+onboarding y los scripts de arranque queda como decisión de producto; la
+operación es por consola (CLI + daemon), sin dependencia de la App de macOS.

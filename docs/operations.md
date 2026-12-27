@@ -62,7 +62,7 @@ llama.cpp es el motor base en v1. Splash y mirai/uzu pueden seguir usándose cua
 
 Política de esta etapa: todos los motores se operan por consola (CLI y su daemon), sin dependencia de aplicaciones de escritorio. En macOS la ruta soportada es Homebrew + comandos (`ollama serve` para Ollama); la App de macOS no es requisito ni ruta de operación —si alguien ya la tiene instalada, la CLI sigue siendo la superficie que usa el repositorio—.
 
-Ollama se considerará después de definir el contrato de adaptador del backend (resolución de modelo activo, inicio y salud, catálogo, contexto y formato de errores). Sus tres fricciones conocidas que el contrato debe resolver (ADR-001 D3):
+El contrato de adaptador está definido y `OllamaAdapter` está implementado y validado contra un daemon real (Ollama 0.40.26, macOS; detalles en [adapter-contract.md](adapter-contract.md)). La operación es por consola (`brew install ollama` + `ollama serve`), sin dependencia de la App de macOS. Las tres fricciones que ADR-001 D3 exigía resolver están resueltas a nivel de adaptador; la exposición en el onboarding y los scripts de arranque queda pendiente de decisión:
 
 - Puede tener varios modelos instalados; el contrato debe identificar cuál está cargado y cómo seleccionarlo sin alterar el ID estable del proxy.
 - No implementa el endpoint `/props` de llama.cpp; el adaptador debe obtener contexto y metadatos de otra fuente o declarar que no están disponibles.

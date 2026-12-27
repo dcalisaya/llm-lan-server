@@ -83,8 +83,90 @@ def test_error_normalization_preserves_openai_shape():
 
 
 def test_unknown_backend_raises():
+    # vLLM is excluded for v1 (ADR-001 D3); Ollama is registered since its
+    # shapes were validated against a real daemon (Ollama 0.40.26).
     with pytest.raises(KeyError):
-        get_adapter("ollama")
+        get_adapter("vllm")
+
+
+# --- Ollama (shapes captured from Ollama 0.40.26 on macOS) -----------------
+
+OLLAMA_INSTALLED = {
+    "object": "list",
+    "data": [{"id": "qwen3:0.6b", "object": "model", "owned_by": "library"}],
+}
+OLLAMA_LOADED = {
+    "models": [
+        {
+            "name": "qwen3:0.6b",
+            "model": "qwen3:0.6b",
+            "size": 4179519078,
+            "digest": "7df6b6e0",
+            "details": {"format": "gguf", "family": "qwen3"},
+            "expires_at": "2026-12-27T10:37:46.622969-05:00",
+            "size_vram": 4179519078,
+            "context_length": 32768,
+            "runner": "llamacpp",
+        }
+    ]
+}
+OLLAMA_SHOW = {"model_info": {"qwen3.context_length": 40960}}
+
+
+def test_ollama_health_requires_version_payload():
+    adapter = get_adapter("ollama")
+    assert adapter.parse_health(200, {"version": "0.40.26"})
+    assert not adapter.parse_health(200, {})
+    assert not adapter.parse_health(500, {"version": "0.40.26"})
+
+
+def test_ollama_catalog_active_comes_only_from_loaded_payload():
+    adapter = get_adapter("ollama")
+    catalog = adapter.parse_catalog(OLLAMA_INSTALLED, OLLAMA_LOADED)
+    assert catalog.served_ids == {"qwen3:0.6b"}
+    assert catalog.active_id == "qwen3:0.6b"
+    # Installed models never select the active one by themselves.
+    assert adapter.parse_catalog(OLLAMA_INSTALLED).active_id is None
+
+
+def test_ollama_catalog_refuses_zero_or_several_loaded():
+    adapter = get_adapter("ollama")
+    empty = adapter.parse_catalog(OLLAMA_INSTALLED, {"models": []})
+    assert empty.active_id is None
+    several = adapter.parse_catalog(
+        OLLAMA_INSTALLED,
+        {"models": [{"name": "a"}, {"name": "b"}]},
+    )
+    assert several.active_id is None
+    assert several.served_ids == {"qwen3:0.6b"}
+
+
+def test_ollama_runtime_prefers_ps_context_over_show():
+    info = get_adapter("ollama").parse_runtime(OLLAMA_LOADED, OLLAMA_SHOW)
+    assert info.model == "qwen3:0.6b"
+    assert info.source == "/api/ps"
+    assert info.context == 32768  # effective runtime context wins
+    assert "slots" in info.unavailable and "model_path" in info.unavailable
+    assert "build_info" in info.unavailable
+
+
+def test_ollama_runtime_falls_back_to_show_model_info():
+    ps_without_context = {"models": [{"name": "qwen3:0.6b"}]}
+    info = get_adapter("ollama").parse_runtime(ps_without_context, OLLAMA_SHOW)
+    assert info.context == 40960  # model maximum from /api/show
+
+
+def test_ollama_runtime_declares_context_unavailable_when_absent():
+    ps_without_context = {"models": [{"name": "qwen3:0.6b"}]}
+    info = get_adapter("ollama").parse_runtime(ps_without_context, None)
+    assert info.context is None
+    assert "context" in info.unavailable
+
+
+@pytest.mark.parametrize("payload", [{"models": []}, {"models": [{"name": "a"}, {"name": "b"}]}])
+def test_ollama_runtime_rejects_zero_or_many_loaded(payload):
+    with pytest.raises(ValueError):
+        get_adapter("ollama").parse_runtime(payload, None)
 
 
 def test_get_adapter_defaults_to_llama_cpp():

@@ -122,8 +122,11 @@ Orden de preferencia:
    Debe resolver las fricciones de ADR-001 D3 y del
    [contrato de adaptador v1](../adapter-contract.md): identificación del
    modelo realmente activo, parámetros de runtime, ownership del registro,
-   autenticación, errores y JSON/SSE. No se presume compatibilidad por
-   compartir formato OpenAI; no se instala ni inicia `runai` automáticamente.
+   autenticación, errores y JSON/SSE. La validación de `OllamaAdapter`
+   contra un daemon real (0.40.26) ya documentada en ADR-001 y el contrato
+   ofrece un precedente propio de esa metodología, no evidencia de soporte
+   de `runai`. No se presume compatibilidad por compartir formato OpenAI;
+   no se instala ni inicia `runai` automáticamente.
 
 ### Procedencia y derechos
 
