@@ -338,3 +338,34 @@ sin reemplazarlos por valores de configuración.
   emparejamiento de modelos y proyectores; indica que Gemma 3 1B no tiene visión.
 - [Informe técnico de Gemma 3](https://storage.googleapis.com/deepmind-media/gemma/Gemma3Report.pdf):
   contexto 32K para 1B y representación visual de referencia.
+
+## Adenda: mediciones v0.3 (macOS)
+
+Mediciones con `scripts/measure-memory.py` en Apple M4 Max, llama.cpp 1.2.0
+(b13368) con Metal y caché q8_0+flash-attn, en un puerto de prueba (el
+backend por defecto no se tocó):
+
+| Modelo | Archivo | Contexto | Pico RSS del proceso |
+| --- | ---: | ---: | ---: |
+| Gemma 3 1B IT Q4_K_M | 806 058 240 B (0.75 GiB) | 4096 | 0.93 GiB |
+| Qwen3-4B Q4_K_M | 2 497 280 256 B (2.33 GiB) | 4096 | 2.79 GiB |
+| Qwen3-4B Q4_K_M | 2 497 280 256 B (2.33 GiB) | 8192 | 3.09 GiB |
+
+- La diferencia de RSS entre 4K y 8K (≈0.30 GiB) coincide con el cálculo
+  teórico de la caché KV q8_0 para Qwen3-4B, lo que valida el método de
+  captura; los tamaños de archivo confirmados en Hugging Face coinciden con
+  los objetivos de este ADR.
+- El RSS del proceso no captura por completo las asignaciones de Metal en
+  memoria unificada: el pico medido de Gemma 3 1B (0.93 GiB) es una cota del
+  footprint del proceso, no del uso total del sistema. El presupuesto de la
+  tabla (1.7–2.5 GiB) se conserva como estimación conservadora hasta medir el
+  footprint total en macOS y Linux.
+- `profiles/hardware.json` (esquema v1; solo se ajustaron valores, no el
+  esquema) fijó `weights_gib` al tamaño real del archivo y `kv_cache_gib` a lo
+  medido con ~33% de margen para qwen3-4b-q4km; `runtime_overhead_gib` se
+  mantiene conservador porque RSS no aísla las asignaciones de GPU.
+- Flujo de onboarding verificado de extremo a extremo en esta plataforma
+  (asistente → descarga explícita → registro con backup → arranque loopback →
+  `/health` y `/v1/models`), incluido el humo E2E con proxy y el fallo claro
+  de `smoke --vision` sobre el modelo de solo texto. Las corridas en Linux y
+  con más modelos quedan pendientes (ítem v0.3 del ROADMAP).

@@ -97,10 +97,14 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       margen de seguridad y memoria disponible bajo carga: medir RSS, KV cache
       y pico de carga en macOS y Linux, y registrar el tamaño real de los
       archivos descargados.
-      Herramienta de captura disponible: `scripts/measure-memory.py`; faltan
-      corridas con modelos presentes en macOS y Linux para reemplazar o ajustar
-      los valores estimados. No hay pesos locales disponibles en el entorno
-      actual.
+      Herramienta de captura: `scripts/measure-memory.py`. Medido en macOS
+      (Apple M4 Max, llama.cpp b13368 Metal, q8_0+FA): Gemma 3 1B Q4 @4K pico
+      RSS 0.93 GiB (archivo 0.75 GiB); Qwen3-4B Q4 @4K 2.79 GiB y @8K 3.09 GiB
+      (archivo 2.33 GiB); ΔKV ≈ 0.30 GiB/4K tokens, consistente con el cálculo
+      teórico q8_0. `profiles/hardware.json` ajustó pesos y KV de qwen3-4b-q4km
+      a los valores medidos (~33% de margen); el overhead se conserva
+      conservador (RSS de Metal no aísla asignaciones de GPU). Faltan corridas
+      en Linux y más modelos; registros en `logs/measure-*.json` (locales).
 - [x] Lab presenta recomendaciones, requisitos y comandos para los perfiles de
       8, 12, 16 y 32+ GiB: el recomendador expone los cuatro tramos con
       `--all-profiles` (requisitos de memoria, reserva del sistema, estimaciones

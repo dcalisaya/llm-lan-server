@@ -266,6 +266,10 @@ def test_start_and_check_backend_rejects_missing_alias_in_catalog():
 
 
 def test_run_assistant_check_mode_reports_all_stages_without_writing():
+    config_dir = assistant.PROJECT_DIR / "config"
+    backups_before = set(config_dir.glob("models.yaml.bak-*"))
+    registry = config_dir / "models.yaml"
+    registry_before = registry.read_text() if registry.exists() else None
     results, code = assistant.run_assistant(check_only=True)
     names = [name for name, _ in results]
     assert names == [
@@ -277,8 +281,11 @@ def test_run_assistant_check_mode_reports_all_stages_without_writing():
         "Arranque y verificación",
     ]
     assert code in (0, 1)
-    # Check mode is read-only: no backup may have been created in the repo.
-    assert not list((assistant.PROJECT_DIR / "config").glob("models.yaml.bak-*"))
+    # Check mode is read-only: it creates no new backups and never modifies
+    # the local registry (pre-existing backups from real runs are fine).
+    assert set(config_dir.glob("models.yaml.bak-*")) == backups_before
+    if registry_before is not None:
+        assert registry.read_text() == registry_before
 
 
 def test_main_json_mode_emits_structured_stages(capsys):
