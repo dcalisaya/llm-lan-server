@@ -107,10 +107,12 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       CUDA.
 - [ ] Recomendaciones de versiones de drivers y motores; distinguir datos
       detectados de supuestos en el Lab y en la salida JSON del recomendador.
-- [ ] Contrato de adaptador de backend documentado y versionado (resolución de
-      modelo activo, inicio, salud, catálogo, contexto y formato de errores)
-      para llama.cpp, Splash y mirai/uzu; habilita los motores opcionales de
-      ADR-001 D3.
+- [x] Contrato de adaptador de backend documentado y versionado
+      ([adapter-contract.md](adapter-contract.md), `src/server/adapters.py`,
+      16 tests) para llama.cpp, Splash y mirai/uzu; habilita los motores
+      opcionales de ADR-001 D3.
+- [ ] Migrar el proxy, `status.py` y el Lab a `get_adapter` sin cambiar las
+      respuestas JSON ni SSE (hoy conservan su detección propia).
 
 ## Diferido (sin fecha)
 
