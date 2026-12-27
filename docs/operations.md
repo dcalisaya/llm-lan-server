@@ -170,7 +170,9 @@ El proxy y Lab escuchan en loopback de forma predeterminada. Para abrir el proxy
 }
 ```
 
-No publiques la clave ni la guardes en archivos versionados. El Lab permanece en `127.0.0.1:8090`.
+El ID público del modelo se elige automáticamente: con `API_MODEL_ID` vacío y `API_HOST` una IPv4 privada no loopback, el proxy anuncia `liveapi_<último-octeto>` (p. ej. `liveapi_18` para `192.168.1.18`), estable aunque cambies de modelo; en loopback o en `0.0.0.0` es `liveapi_local`. Fija `API_MODEL_ID` para forzar otro ID. Fijar `API_HOST` a la IP concreta (en vez de `0.0.0.0`) da el ID `liveapi_<octeto>` pero ata el bind a esa IP (cambia con DHCP; renueva `.env` si eso ocurre).
+
+No publiques la clave ni la guardes en archivos versionados (`.env` está ignorado por Git; los backups del asistente y el diario del piloto tampoco deben contenderte). El Lab permanece en `127.0.0.1:8090`.
 
 ## Detener y revisar
 
