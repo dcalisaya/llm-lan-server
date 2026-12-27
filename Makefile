@@ -1,4 +1,4 @@
-.PHONY: setup setup-local lab recommend start server server-bg splash-bg mirai-bg models console status logs stop stop-api down api api-bg up test bench clean help smoke smoke-degraded
+.PHONY: setup setup-local lab recommend start server server-bg splash-bg mirai-bg ollama-bg models console status logs stop stop-api down api api-bg up test bench clean help smoke smoke-degraded
 
 HELP_FMT = \033[36m%-20s\033[0m %s\n
 
@@ -34,6 +34,9 @@ splash-bg: ## Start Splash as the inference backend behind the LLM LAN Server AP
 
 mirai-bg: ## Start mirai (uzu) as the inference backend behind the LLM LAN Server API
 	@MIRAI_MODEL="$(MIRAI_MODEL)" MIRAI_SERVED_MODEL_NAME="$(MIRAI_SERVED_MODEL_NAME)" MIRAI_CONTEXT_PROFILE="$(MIRAI_CONTEXT_PROFILE)" bash scripts/start-mirai-bg.sh
+
+ollama-bg: ## Start Ollama as the inference backend behind the LLM LAN Server API (console route; never downloads weights)
+	@MODEL_NAME="$(MODEL)" LLAMA_PORT="$(LLAMA_PORT)" bash scripts/start-ollama-bg.sh
 
 models: ## List configured models and local availability
 	@if [ -x .venv/bin/python ]; then .venv/bin/python scripts/list-models.py; else python3 scripts/list-models.py; fi

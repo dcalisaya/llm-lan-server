@@ -89,6 +89,17 @@ def test_unknown_backend_raises():
         get_adapter("vllm")
 
 
+def test_get_adapter_defaults_to_llama_cpp():
+    """Regression: the proxy catalog calls get_adapter() with no argument.
+
+    A required parameter raised TypeError there, silently disabling the
+    public-id -> active-model rewrite (masked by llama.cpp's lenient model
+    ids, exposed by Ollama's strict ones).
+    """
+    assert get_adapter().name == "llama.cpp"
+    assert get_adapter(None).name == "llama.cpp"
+
+
 # --- Ollama (shapes captured from Ollama 0.40.26 on macOS) -----------------
 
 OLLAMA_INSTALLED = {

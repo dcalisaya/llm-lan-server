@@ -178,9 +178,14 @@ pruebas acotadas que aporten al piloto.
       copiar endpoint → conectar cliente → estado/parada/recuperación.
       Reusar modelos ya instalados; no forzar descargas ni GUI. Mostrar
       siguiente acción concreta cuando falle.
-- [ ] Completar decisión operativa de Ollama (adaptador ya validado,
-      onboarding/arranque y etiqueta de `/runtime` pendientes); confirmar
-      estado/modelo realmente activo y errores sin romper JSON/SSE.
+- [x] Completar decisión operativa de Ollama: piezas (i) etiqueta de
+      `/runtime` vía estado `BACKEND` + (ii) `start-ollama-bg.sh` /
+      `make ollama-bg` con ownership del daemon, implementadas y validadas en
+      el nodo estable (2026-12-27, diario del piloto entrada 1); (iii)
+      onboarding aplazado por decisión D-P0.3. Estado/modelo realmente activo
+      y errores confirmados sin romper JSON/SSE. La validación expuso y
+      corrigió una regresión de `get_adapter()` (prueba de regresión añadida).
+      Seguimiento pendiente: smoke con varios modelos instalados en Ollama.
 - [ ] Cerrar brechas de instalación v0.3 (CPU-only y Apple limpia según
       disponibilidad). Ampliar ensayos al M1/M5 16 GiB y perfiles con
       recursos estrechos en cuanto existan motores compatibles. No marcar
@@ -232,7 +237,8 @@ Decisiones que desbloquean el piloto:
   2026-12-27): piezas (i)+(ii) ahora** (etiqueta correcta de `/runtime`
   para backends de solo catálogo y `start-ollama-bg.sh` con ownership de su
   daemon); la opción de onboarding (iii) sólo si el piloto demanda un
-  segundo motor (evita ampliar alcance antes de la puerta D5).
+  segundo motor (evita ampliar alcance antes de la puerta D5). Piezas
+  (i)+(ii) **implementadas y validadas** en el nodo estable (2026-12-27).
 
 Nada de este plan se ejecuta sin aprobación; los ítems P0/P1/P2 siguen
 siendo prioridades, no compromisos.

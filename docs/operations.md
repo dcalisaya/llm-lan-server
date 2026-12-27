@@ -62,11 +62,13 @@ llama.cpp es el motor base en v1. Splash y mirai/uzu pueden seguir usándose cua
 
 Política de esta etapa: todos los motores se operan por consola (CLI y su daemon), sin dependencia de aplicaciones de escritorio. En macOS la ruta soportada es Homebrew + comandos (`ollama serve` para Ollama); la App de macOS no es requisito ni ruta de operación —si alguien ya la tiene instalada, la CLI sigue siendo la superficie que usa el repositorio—.
 
-El contrato de adaptador está definido y `OllamaAdapter` está implementado y validado contra un daemon real (Ollama 0.40.26, macOS; detalles en [adapter-contract.md](adapter-contract.md)). La operación es por consola (`brew install ollama` + `ollama serve`), sin dependencia de la App de macOS. Las tres fricciones que ADR-001 D3 exigía resolver están resueltas a nivel de adaptador; la exposición en el onboarding y los scripts de arranque queda pendiente de decisión:
+El contrato de adaptador está definido y `OllamaAdapter` está implementado y validado contra un daemon real (Ollama 0.40.26, macOS; detalles en [adapter-contract.md](adapter-contract.md)). La operación es por consola (`brew install ollama` + `ollama serve`), sin dependencia de la App de macOS. Las tres fricciones que ADR-001 D3 exigía resolver están resueltas a nivel de adaptador. La exposición operativa (aprobada como D-P0.3) está implementada y validada: etiqueta correcta de `/runtime` vía el estado `BACKEND`, y `start-ollama-bg.sh` / `make ollama-bg` con ownership del daemon; la opción de onboarding queda aplazada hasta que el piloto demande un segundo motor.
 
-- Puede tener varios modelos instalados; el contrato debe identificar cuál está cargado y cómo seleccionarlo sin alterar el ID estable del proxy.
-- No implementa el endpoint `/props` de llama.cpp; el adaptador debe obtener contexto y metadatos de otra fuente o declarar que no están disponibles.
-- Tiene su propio registro y ciclo de vida de modelos; no se debe fingir que usa `config/models.yaml` ni mezclar descargas sin una regla de ownership clara.
+Uso: `make ollama-bg` (o `LLAMA_PORT=8083 MODEL_NAME=qwen3:0.6b bash scripts/start-ollama-bg.sh`). El daemon se enlaza donde el resto de la pila espera el backend (`LLAMA_HOST:LLAMA_PORT` vía `OLLAMA_HOST`), por lo que proxy, smoke y status funcionan sin configuración extra. El modelo debe existir en la biblioteca local (`ollama list`); el repositorio nunca descarga pesos — si falta, reporta `ollama pull <modelo>`. Ollama carga el modelo en la primera petición (`/runtime` responde 503 hasta entonces, honestamente). Parada con `stop-server.sh` (ownership del daemon):
+
+- Puede tener varios modelos instalados; el contrato identifica cuál está cargado vía `/api/ps` (con cero o varios cargados, el enrutamiento se niega a adivinar).
+- No implementa el endpoint `/props` de llama.cpp; el contexto efectivo sale de `/api/ps` (respaldo `/api/show`) o se declara no disponible.
+- Tiene su propio registro y ciclo de vida de modelos (`ollama pull`/`rm`); el repositorio no finge usar `config/models.yaml` ni descarga pesos.
 
 Se descartan para v1: **vLLM** (su ruta óptima es CUDA/Linux y eleva los requisitos de instalación para los perfiles de 8–16 GiB), **SGLang** (pila de serving orientada a GPUs que no aporta al onboarding local de bajo consumo), **LM Studio** (aplicación de escritorio con ciclo de vida propio; incumple la política de consola) y **candle** (biblioteca, no motor HTTP intercambiable).
 

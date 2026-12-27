@@ -110,7 +110,17 @@ def main() -> int:
         (runtime or {}).get("backend") or state.get("BACKEND") or "llama.cpp"
     )
     backend_health = http_json(f"{backend_url}/health")
-    if backend_health is None and backend_kind in ("splash", "mirai"):
+    if backend_health is None and backend_kind == "ollama":
+        # Ollama has no /health: its daemon answers /api/version (the
+        # adapter health rule for Ollama).
+        version = http_json(f"{backend_url}/api/version")
+        backend_health = (
+            {"status": "ok"}
+            if isinstance(version, dict)
+            and get_adapter("ollama").parse_health(200, version)
+            else None
+        )
+    elif backend_health is None and backend_kind in ("splash", "mirai"):
         # Splash and mirai may expose the loaded model through the OpenAI
         # catalog instead of llama.cpp's /health endpoint. The adapter
         # contract defines that health rule: HTTP 200 plus a non-empty

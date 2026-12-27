@@ -309,6 +309,11 @@ ADAPTERS: dict[str, BackendAdapter] = {
 }
 
 
-def get_adapter(name: str | None) -> BackendAdapter:
-    """Return the adapter for a backend name; unknown names raise KeyError."""
+def get_adapter(name: str | None = None) -> BackendAdapter:
+    """Return the adapter for a backend name; unknown names raise KeyError.
+
+    Omitted or None names resolve to llama.cpp, the base engine. (The
+    parameter must stay optional: callers such as the proxy catalog use the
+    default adapter for the universal OpenAI-shaped /v1/models parsing.)
+    """
     return ADAPTERS[name or "llama.cpp"]

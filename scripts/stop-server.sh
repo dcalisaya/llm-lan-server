@@ -89,6 +89,11 @@ if [ "$LISTENING_BEFORE" = true ]; then
         if is_local_splash "$LISTENER_PID"; then
             BACKEND=splash
             PID="$LISTENER_PID"
+        elif [ "$BACKEND" = ollama ] &&
+            ps -ww -p "$LISTENER_PID" -o command= 2>/dev/null | grep -q "ollama serve"; then
+            # Ollama daemon started by start-ollama-bg.sh (state says so and
+            # the listener is its own `ollama serve` process).
+            PID="$LISTENER_PID"
         elif lsof -a -p "$LISTENER_PID" -d txt -Fn 2>/dev/null |
             grep -Fqx "n$SERVER_BIN"; then
             BACKEND=llama.cpp

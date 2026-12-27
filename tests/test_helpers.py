@@ -42,6 +42,30 @@ def test_classify_health(payload, expected):
     assert smoke.classify_health(payload) == expected
 
 
+def test_runtime_state_backend_and_catalog_adapter(tmp_path, monkeypatch):
+    """The /runtime fallback picks the adapter from the recorded BACKEND state."""
+    from src.server import app as app_module
+
+    state = tmp_path / "logs" / "server.env"
+    state.parent.mkdir()
+    monkeypatch.setattr(app_module, "_STATE_PATH", state)
+
+    # Missing state keeps the historical splash fallback (compatibility).
+    assert app_module._runtime_state_backend() == ""
+    assert app_module._catalog_runtime_adapter().name == "splash"
+
+    state.write_text("BACKEND=ollama\nLLAMA_PORT=8083\n")
+    assert app_module._runtime_state_backend() == "ollama"
+    assert app_module._catalog_runtime_adapter().name == "ollama"
+
+    state.write_text("BACKEND=mirai\n")
+    assert app_module._catalog_runtime_adapter().name == "mirai"
+
+    # Unknown backend names never select an adapter silently.
+    state.write_text("BACKEND=vllm\n")
+    assert app_module._catalog_runtime_adapter().name == "splash"
+
+
 @pytest.mark.parametrize(
     "status,payload,expected",
     [

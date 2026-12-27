@@ -5,6 +5,7 @@ Proxies requests to the selected local inference backend.
 
 from contextlib import asynccontextmanager
 import os
+from pathlib import Path
 import secrets
 import time
 
@@ -104,6 +105,32 @@ def _response_from_backend(resp: httpx.Response):
 def _llama_base_url() -> str:
     cfg = get_server_config()
     return f"http://{cfg['host']}:{cfg['port']}"
+
+
+# Backends without llama.cpp's /props endpoint. The launcher scripts record
+# BACKEND=<name> in logs/server.env; /runtime picks the matching adapter from
+# that hint. An unknown or missing hint keeps the historical splash behaviour.
+_CATALOG_BACKENDS = ("splash", "mirai", "ollama")
+_STATE_PATH = Path(__file__).resolve().parents[2] / "logs" / "server.env"
+
+
+def _runtime_state_backend() -> str:
+    """Return the BACKEND recorded by the launcher scripts ('' when unknown)."""
+    try:
+        for line in _STATE_PATH.read_text().splitlines():
+            if line.startswith("BACKEND="):
+                return line.split("=", 1)[1].strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _catalog_runtime_adapter():
+    """Pick the adapter for backends reached through the /props fallback."""
+    hint = _runtime_state_backend()
+    if hint in _CATALOG_BACKENDS:
+        return get_adapter(hint)
+    return get_adapter("splash")
 
 
 def _effective_runtime_model(runtime_model=None):
@@ -301,13 +328,22 @@ async def runtime():
             get_server_config()["defaults"]["output_tokens"],
         )
 
-    # Splash and mirai do not implement llama.cpp's /props endpoint; their
-    # OpenAI model catalog reports the loaded model and effective context.
+    # Backends without llama.cpp's /props endpoint report through their own
+    # surface: Splash/mirai via the OpenAI catalog, Ollama via /api/ps (the
+    # loaded model, on-demand). The launcher-recorded BACKEND state selects
+    # the adapter; an unknown hint keeps the historical splash behaviour.
+    # Ollama with no model loaded yet answers /api/ps empty -> 503, which is
+    # honest: nothing is loaded until the first request.
+    adapter = _catalog_runtime_adapter()
     try:
-        models_resp = await app.state.http.get("/v1/models")
-        models_resp.raise_for_status()
-        catalog_payload = models_resp.json()
-        info = get_adapter("splash").parse_runtime(None, catalog_payload)
+        if adapter.name == "ollama":
+            ps_resp = await app.state.http.get("/api/ps")
+            ps_resp.raise_for_status()
+            info = adapter.parse_runtime(ps_resp.json(), None)
+        else:
+            models_resp = await app.state.http.get("/v1/models")
+            models_resp.raise_for_status()
+            info = adapter.parse_runtime(None, models_resp.json())
     except (httpx.RequestError, httpx.HTTPStatusError, ValueError, TypeError) as fallback_exc:
         logger.error("Could not read inference runtime properties: %s", fallback_exc)
         raise HTTPException(
