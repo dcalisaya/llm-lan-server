@@ -1,6 +1,23 @@
 # Visión de producto (propuesta)
 
-Convertir equipos compatibles en infraestructura privada de IA que conozca su hardware y ayude a elegir, validar y operar modelos y motores de inferencia adecuados.
+**LLM LAN Server — Private AI Inference Infrastructure**
+
+Convertir equipos compatibles en infraestructura privada de IA que conozca su hardware y ayude a elegir, validar y operar modelos y motores de inferencia adecuados, con un endpoint estable que las aplicaciones puedan consumir localmente y, cuando se autorice, desde la LAN.
+
+## Usuarios y alcance prioritario
+
+- Personas con equipos modestos y GPU discreta de 8–12 GiB: primer servicio viable, bajo consumo y límites explicables.
+- Desarrolladores y creadores con 16 GiB de VRAM: configuraciones ajustadas a sus tareas, contexto y recursos.
+- Profesionales y pequeños equipos con GPU discreta de 24–32 GiB: operación estable y uso compartido sujeto a validación de seguridad y carga.
+- Apple Silicon (memoria unificada, incluidos equipos con más de 32 GiB) y CPU: rutas diferenciadas, en la matriz de plataformas existente.
+
+Estos son tramos de priorización, no requisitos excluyentes, capacidad validada ni equivalencias con RAM del host. DGX Spark, H100/A100, multi-GPU y clusters no son objetivos inmediatos de la edición comunidad. Se evaluarán separadamente si existe una necesidad y evidencia que lo justifique.
+
+## Posicionamiento e independencia
+
+El valor de producto está en el ciclo operativo completo: diagnóstico → configuración viable → medición reproducible → servicio privado → operación y recuperación. El catálogo es un insumo; no se busca competir por el número de modelos o reproducir otra aplicación. El endpoint, los perfiles, las políticas de recursos y la evidencia operativa se mantienen bajo control de LLM LAN Server.
+
+CanIRun.ai y su CLI `runai`, del repositorio independiente de Miguel Ángel Durán (midudev), son referencias técnicas externas; no hay afiliación, patrocinio, aval ni colaboración. Se reconoce que `runai` también ofrece inferencia, API local y benchmarks. No se afirma una diferenciación exclusiva por esas funciones. Se propone evaluar metadatos y metodologías opcionales con atribución, procedencia, derechos verificados y procesamiento local; sin fork, dependencia obligatoria, copia de marca ni transmisión automática de datos. Véase [ADR-002 (propuesto)](adr/002-external-catalog-interoperability.md).
 
 ## Hipótesis de experiencia principal
 
