@@ -3,8 +3,15 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
+# Source .env without clobbering variables already set by the caller (same
+# rule as start-server.sh), so API_HOST/API_PORT overrides survive.
 if [ -f "$PROJECT_DIR/.env" ]; then
-    source "$PROJECT_DIR/.env"
+    while IFS='=' read -r key value; do
+        [ -z "$key" ] && continue
+        [[ "$key" == \#* ]] && continue
+        [[ "${!key:+set}" == set ]] && continue
+        export "$key=$value"
+    done < "$PROJECT_DIR/.env"
 fi
 source "$SCRIPT_DIR/api-host-guard.sh"
 check_api_bind "${API_HOST:-127.0.0.1}" "${LIVETOKENS_API_KEY:-}"
