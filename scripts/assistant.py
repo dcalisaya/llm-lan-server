@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guided onboarding assistant for LLM Lan Server (ADR-001 D4).
+"""Guided onboarding assistant for LLM LAN Server (ADR-001 D4).
 
 Connects hardware detection -> recommended profile -> model registry -> file
 availability -> first loopback start, without changing the proxy. The flow is
@@ -612,7 +612,7 @@ def run_assistant(check_only=False, assume_yes=False, vision=False, quiet=False)
 
 def main(argv=None):
     parser = argparse.ArgumentParser(
-        description="Asistente guiado de onboarding para LLM Lan Server (ADR-001 D4)."
+        description="Asistente guiado de onboarding para LLM LAN Server (ADR-001 D4)."
     )
     parser.add_argument(
         "--check", action="store_true",

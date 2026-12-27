@@ -1,1 +1,1 @@
-# LLM Lan Server — local inference services.
+# LLM LAN Server — local inference services.

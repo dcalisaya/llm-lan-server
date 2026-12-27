@@ -168,7 +168,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="LLM Lan Server API",
+    title="LLM LAN Server API",
     description="OpenAI-compatible proxy for local inference models",
     version="0.1.0",
     lifespan=lifespan,
@@ -341,7 +341,7 @@ async def v1_models():
         )
     except (httpx.RequestError, httpx.HTTPStatusError, ValueError, TypeError):
         # Preserve Splash's actual model ID and context through the public
-        # LLM Lan Server API instead of substituting the llama.cpp registry entry.
+        # LLM LAN Server API instead of substituting the llama.cpp registry entry.
         try:
             splash_resp = await app.state.http.get("/v1/models")
             splash_resp.raise_for_status()

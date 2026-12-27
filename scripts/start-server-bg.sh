@@ -43,7 +43,7 @@ port_in_use() {
 }
 
 if port_in_use "$PORT"; then
-    echo "Error: port $PORT is already occupied by a process not owned by this LLM Lan Server instance." >&2
+    echo "Error: port $PORT is already occupied by a process not owned by this LLM LAN Server instance." >&2
     exit 1
 fi
 

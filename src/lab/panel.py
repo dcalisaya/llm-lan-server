@@ -48,7 +48,7 @@ def diagnostics():
 
 
 def main():
-    print("LLM Lan Server · Lab: http://127.0.0.1:8090", flush=True)
+    print("LLM LAN Server · Lab: http://127.0.0.1:8090", flush=True)
     uvicorn.run(app, host="127.0.0.1", port=8090)
 
 

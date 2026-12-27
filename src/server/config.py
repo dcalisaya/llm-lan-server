@@ -1,4 +1,4 @@
-"""Configuration loader for LLM Lan Server.
+"""Configuration loader for LLM LAN Server.
 
 Loads and merges settings from YAML config files and environment variables.
 """

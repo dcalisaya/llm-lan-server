@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end smoke tests for LLM Lan Server.
+"""End-to-end smoke tests for LLM LAN Server.
 
 Covers:
   * backend and public API answer /health on their configured ports
@@ -819,7 +819,7 @@ def run_degraded():
 
 def main(argv=None):
     global DEFAULT_TIMEOUT
-    parser = argparse.ArgumentParser(description="LLM Lan Server E2E smoke tests")
+    parser = argparse.ArgumentParser(description="LLM LAN Server E2E smoke tests")
     parser.add_argument(
         "--degraded",
         action="store_true",

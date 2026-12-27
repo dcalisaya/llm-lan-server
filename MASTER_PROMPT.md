@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Evolucionar LLM Lan Server como infraestructura local de IA privada que ayuda a elegir y operar modelos según el hardware. Conservar el recomendador Rust, el proxy FastAPI, el Lab y los motores existentes. La visión se describe en [docs/PRODUCT_VISION.md](docs/PRODUCT_VISION.md); [docs/ROADMAP.md](docs/ROADMAP.md) organiza el trabajo y [ADR-001](docs/adr/001-engine-platform-assistant.md) registra decisiones vigentes.
+Evolucionar LLM LAN Server como infraestructura local de IA privada que ayuda a elegir y operar modelos según el hardware. Conservar el recomendador Rust, el proxy FastAPI, el Lab y los motores existentes. La visión se describe en [docs/PRODUCT_VISION.md](docs/PRODUCT_VISION.md); [docs/ROADMAP.md](docs/ROADMAP.md) organiza el trabajo y [ADR-001](docs/adr/001-engine-platform-assistant.md) registra decisiones vigentes.
 
 ## Preparación y descubrimiento
 

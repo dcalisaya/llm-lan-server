@@ -1,4 +1,4 @@
-"""Structured logging setup for LLM Lan Server."""
+"""Structured logging setup for LLM LAN Server."""
 
 import logging
 import sys

@@ -8,7 +8,7 @@ if [ -f "$PROJECT_DIR/.env" ]; then
     source "$PROJECT_DIR/.env"
 fi
 
-echo "==> LLM Lan Server setup"
+echo "==> LLM LAN Server setup"
 
 # Prefer Python 3.11+ for the project; some code uses the pipe operator in type hints.
 PYTHON_BIN="python3"

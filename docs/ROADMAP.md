@@ -35,7 +35,7 @@ Fuera del alcance:
 
 - Fundación del repositorio: proxy, Lab, recomendador, scripts de operación,
   perfiles de hardware y documentación (`a1774cd`).
-- Producto renombrado a LLM Lan Server; `LIVETOKENS_API_KEY` conservado por
+- Producto renombrado a LLM LAN Server; `LIVETOKENS_API_KEY` conservado por
   compatibilidad (`01e6c16`).
 - ADR-001 aceptado: resolución de motor, matriz de plataformas, motores
   opcionales y asistente de configuración (`8eb0474`).

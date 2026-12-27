@@ -99,7 +99,7 @@ port_in_use() {
 }
 
 if port_in_use "$PORT"; then
-    echo "Error: port $PORT is already occupied by a process not owned by LLM Lan Server." >&2
+    echo "Error: port $PORT is already occupied by a process not owned by LLM LAN Server." >&2
     exit 1
 fi
 
@@ -240,5 +240,5 @@ echo "  Context: $CONTEXT_SIZE"
 if [ -n "$MAX_MEMORY" ]; then echo "  Memory:  $MAX_MEMORY"; fi
 if [ -n "$MAX_CONCURRENT_REQUESTS" ]; then echo "  Concurrent requests: $MAX_CONCURRENT_REQUESTS"; fi
 if [ -n "$KV_FORMAT" ]; then echo "  KV format: $KV_FORMAT"; fi
-echo "  Public API: configured LLM Lan Server proxy on port ${API_PORT:-8082}"
+echo "  Public API: configured LLM LAN Server proxy on port ${API_PORT:-8082}"
 echo "Log: $LOG_FILE"

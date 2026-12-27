@@ -1,1 +1,1 @@
-# LLM Lan Server workflows.
+# LLM LAN Server workflows.

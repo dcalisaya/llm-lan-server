@@ -1,1 +1,1 @@
-# LLM Lan Server API package.
+# LLM LAN Server API package.

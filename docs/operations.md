@@ -164,7 +164,7 @@ El proxy y Lab escuchan en loopback de forma predeterminada. Para abrir el proxy
 {
   "baseURL": "http://<ip-local>:8082/v1",
   "apiKey": "<LIVETOKENS_API_KEY>",
-  "models": [{ "id": "local-model", "name": "LLM Lan Server local" }]
+  "models": [{ "id": "local-model", "name": "LLM LAN Server local" }]
 }
 ```
 
