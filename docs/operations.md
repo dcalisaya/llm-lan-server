@@ -60,13 +60,15 @@ Antes de incorporar Windows nativo hará falta (ADR-001 D2):
 
 llama.cpp es el motor base en v1. Splash y mirai/uzu pueden seguir usándose cuando estén instalados en Apple Silicon, pero su soporte no cambia el contrato público del proxy.
 
+Política de esta etapa: todos los motores se operan por consola (CLI y su daemon), sin dependencia de aplicaciones de escritorio. En macOS la ruta soportada es Homebrew + comandos (`ollama serve` para Ollama); la App de macOS no es requisito ni ruta de operación —si alguien ya la tiene instalada, la CLI sigue siendo la superficie que usa el repositorio—.
+
 Ollama se considerará después de definir el contrato de adaptador del backend (resolución de modelo activo, inicio y salud, catálogo, contexto y formato de errores). Sus tres fricciones conocidas que el contrato debe resolver (ADR-001 D3):
 
 - Puede tener varios modelos instalados; el contrato debe identificar cuál está cargado y cómo seleccionarlo sin alterar el ID estable del proxy.
 - No implementa el endpoint `/props` de llama.cpp; el adaptador debe obtener contexto y metadatos de otra fuente o declarar que no están disponibles.
 - Tiene su propio registro y ciclo de vida de modelos; no se debe fingir que usa `config/models.yaml` ni mezclar descargas sin una regla de ownership clara.
 
-Se descartan para v1: **vLLM** (su ruta óptima es CUDA/Linux y eleva los requisitos de instalación para los perfiles de 8–16 GiB), **SGLang** (pila de serving orientada a GPUs que no aporta al onboarding local de bajo consumo), **LM Studio** (aplicación de escritorio con ciclo de vida propio) y **candle** (biblioteca, no motor HTTP intercambiable).
+Se descartan para v1: **vLLM** (su ruta óptima es CUDA/Linux y eleva los requisitos de instalación para los perfiles de 8–16 GiB), **SGLang** (pila de serving orientada a GPUs que no aporta al onboarding local de bajo consumo), **LM Studio** (aplicación de escritorio con ciclo de vida propio; incumple la política de consola) y **candle** (biblioteca, no motor HTTP intercambiable).
 
 ## Versiones de drivers y motores
 

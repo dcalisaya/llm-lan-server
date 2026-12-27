@@ -136,7 +136,8 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
   (ADR-001 D2).
 - Integración de Ollama y otros motores opcionales: solo después del contrato
   de adaptador, resolviendo las tres fricciones de ADR-001 D3 (modelo activo
-  único, ausencia de `/props`, registro y ciclo de vida propios).
+  único, ausencia de `/props`, registro y ciclo de vida propios). Operación
+  por consola (CLI + daemon), sin dependencia de la App de macOS (ADR-001 D3).
 - Descarga parcial de capas y configuraciones multi-GPU en Linux: fuera del
   esquema v1 del recomendador; requeriría un `hardware.json` v2 documentado.
 

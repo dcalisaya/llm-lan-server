@@ -46,9 +46,12 @@ son `None` cuando no están disponibles, y su nombre aparece en `unavailable`.
 
 El contrato v1 está definido, por lo que la integración de Ollama puede
 considerarse (ADR-001 D3: «se considerará después de definir el contrato»).
-Ollama no está instalado en las plataformas de referencia; el adaptador se
-implementará como parser puro (sin I/O, como los demás) y se registrará en
-`ADAPTERS` solo después de validarlo contra un daemon real. Hasta entonces
+La ruta soportada es la de consola (`brew install ollama` + `ollama serve`),
+no la App de macOS: el repositorio opera motores por CLI/daemon y no depende
+de una GUI ni de su ciclo de vida propio (política de ADR-001 D3). Ollama no
+está instalado en las plataformas de referencia; el adaptador se implementará
+como parser puro (sin I/O, como los demás) y se registrará en `ADAPTERS` solo
+después de validarlo contra un daemon real. Hasta entonces
 `get_adapter("ollama")` lanza `KeyError` a propósito, y el onboarding no lo
 ofrece.
 

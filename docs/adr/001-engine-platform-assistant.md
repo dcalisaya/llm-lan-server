@@ -80,6 +80,15 @@ llama.cpp será el motor base en v1. Splash y mirai/uzu podrán seguir usándose
 cuando estén instalados, pero su soporte no cambia el contrato público del
 proxy.
 
+Política de operación en v1: todos los motores se operan por consola (CLI más
+su daemon/servicio), sin dependencia de aplicaciones de escritorio. En macOS
+esto excluye la App de Ollama (`Ollama.app`, con daemon y ciclo de vida
+propios) como ruta soportada o requisito: la ruta es `brew install` + comandos
+(`ollama serve`, `ollama pull`, `ollama ps`). El setup reproducible del
+repositorio vive en scripts Bash/Python y no puede depender de una GUI. Si una
+persona ya usa la App, la CLI sigue siendo la superficie que consume el
+repositorio.
+
 Ollama se considerará después de definir en `docs/ROADMAP.md` y en código el
 contrato de adaptador: resolución de modelo activo, inicio y salud, catálogo,
 contexto y formato de errores. La integración deberá resolver estas fricciones
