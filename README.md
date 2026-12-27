@@ -13,6 +13,15 @@ con memoria unificada y el camino CPU. No es una certificación de hardware
 ni una plataforma de datacenter. La operación privada es el foco, no
 replicar catálogos públicos de modelos.
 
+El siguiente objetivo propuesto es un flujo operativo de extremo a extremo
+con una aplicación real: conectar, probar, operar y recuperar un servicio
+privado. Evolucionar motores por evidencia y separar versiones estables de
+candidatos y experimentos, sin actualizaciones automáticas de producción.
+Consulta [ADR-003 (propuesto)](docs/adr/003-product-first-operational-compatibility.md)
+y el [roadmap](docs/ROADMAP.md). La ruta Linux/CUDA tiene una línea base
+validada en RTX 5070 Ti 16 GiB ([`09e49c3`](https://github.com/dcalisaya/llm-lan-server/commit/09e49c348cfe93dc48581b06a3a1054b3c9449b5));
+no generaliza a otros motores ni configuraciones.
+
 CanIRun.ai y su CLI `runai` (midudev) son referencias externas independientes,
 sin afiliación, patrocinio ni aval. Su uso como fuente opcional de metadatos
 y métodos está en evaluación; no son dependencias del producto. Consulta la
