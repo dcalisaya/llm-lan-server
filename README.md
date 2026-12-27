@@ -1,9 +1,22 @@
-# LLM Lan Server
+# LLM LAN Server — Private AI Inference Infrastructure
 
-LLM Lan Server es una plataforma local de inferencia para macOS y Linux.
+LLM LAN Server es una plataforma local de inferencia para macOS y Linux.
 Incluye un proxy compatible con OpenAI, un Lab de hardware y un recomendador
-Rust para equipos modestos y de gama media. Los servicios usan loopback por
-defecto. El repositorio no incluye pesos de modelos.
+Rust. Su dirección de producto es convertir equipos personales en
+infraestructura privada de IA, para personas, desarrolladores, creadores y
+pequeños equipos. Los servicios usan loopback por defecto. El repositorio
+no incluye pesos de modelos.
+
+La prioridad de validación propuesta son GPU discretas de consumo y gama
+profesional personal (8–32 GiB de VRAM nominal), manteniendo Apple Silicon
+con memoria unificada y el camino CPU. No es una certificación de hardware
+ni una plataforma de datacenter. La operación privada es el foco, no
+replicar catálogos públicos de modelos.
+
+CanIRun.ai y su CLI `runai` (midudev) son referencias externas independientes,
+sin afiliación, patrocinio ni aval. Su uso como fuente opcional de metadatos
+y métodos está en evaluación; no son dependencias del producto. Consulta la
+[propuesta de interoperabilidad](docs/adr/002-external-catalog-interoperability.md).
 
 ## Inicio rápido
 
@@ -40,8 +53,8 @@ acceso LAN.
 
 ## Perfiles de memoria
 
-El recomendador incluye perfiles iniciales conservadores para 8, 12, 16 y 32+
-GiB. Estima pesos, memoria del runtime y KV cache, y reserva memoria para el
+El recomendador incluye perfiles iniciales conservadores de memoria del sistema
+para 8, 12, 16 y 32+ GiB (no son tramos de VRAM discreta). Estima pesos, memoria del runtime y KV cache, y reserva memoria para el
 sistema operativo. El consumo real depende de la arquitectura, el contexto, el
 motor y las demás aplicaciones. En Linux con NVIDIA, compara pesos y KV cache
 con la VRAM libre y reserva espacio para el runtime en RAM. Todavía no modela la
