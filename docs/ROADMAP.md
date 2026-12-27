@@ -99,9 +99,9 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       archivos descargados.
       Herramienta de captura: `scripts/measure-memory.py`. Medido en macOS
       (Apple M4 Max, llama.cpp b13368 Metal, q8_0+FA): Gemma 3 1B Q4 @4K pico
-      RSS 0.93 GiB (archivo 0.75 GiB); Qwen3-4B Q4 @4K 2.79 GiB y @8K 3.09 GiB
-      (archivo 2.33 GiB); ΔKV ≈ 0.30 GiB/4K tokens, consistente con el cálculo
-      teórico q8_0. `profiles/hardware.json` ajustó pesos y KV de qwen3-4b-q4km
+      RSS 0.93 GiB (archivo 0.75 GiB); Qwen3-4B Q4 @4K 2.79 GiB, @8K 3.09 GiB y
+      @16K 3.69 GiB (archivo 2.33 GiB); ΔKV ≈ 0.30 GiB/4K tokens, lineal hasta
+      16K y consistente con el cálculo teórico q8_0. `profiles/hardware.json` ajustó pesos y KV de qwen3-4b-q4km
       a los valores medidos (~33% de margen); el overhead se conserva
       conservador (RSS de Metal no aísla asignaciones de GPU). Faltan corridas
       en Linux y más modelos; registros en `logs/measure-*.json` (locales).

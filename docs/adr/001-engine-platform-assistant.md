@@ -350,11 +350,13 @@ backend por defecto no se tocó):
 | Gemma 3 1B IT Q4_K_M | 806 058 240 B (0.75 GiB) | 4096 | 0.93 GiB |
 | Qwen3-4B Q4_K_M | 2 497 280 256 B (2.33 GiB) | 4096 | 2.79 GiB |
 | Qwen3-4B Q4_K_M | 2 497 280 256 B (2.33 GiB) | 8192 | 3.09 GiB |
+| Qwen3-4B Q4_K_M | 2 497 280 256 B (2.33 GiB) | 16384 | 3.69 GiB |
 
-- La diferencia de RSS entre 4K y 8K (≈0.30 GiB) coincide con el cálculo
-  teórico de la caché KV q8_0 para Qwen3-4B, lo que valida el método de
-  captura; los tamaños de archivo confirmados en Hugging Face coinciden con
-  los objetivos de este ADR.
+- La caché KV q8_0 es lineal hasta 16K tokens: cada bloque de 4K añade
+  ≈0.30 GiB al RSS pico, y la corrida de 16K (3.69 GiB) coincide con la
+  predicción 2.33 + 0.16 + 4×0.30. Esto valida el método de captura y los
+  tamaños de archivo confirmados en Hugging Face, que coinciden con los
+  objetivos de este ADR.
 - El RSS del proceso no captura por completo las asignaciones de Metal en
   memoria unificada: el pico medido de Gemma 3 1B (0.93 GiB) es una cota del
   footprint del proceso, no del uso total del sistema. El presupuesto de la
