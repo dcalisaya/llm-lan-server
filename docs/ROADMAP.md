@@ -169,15 +169,31 @@ pruebas acotadas que aporten al piloto.
 
 ### P0 — Primer servicio usable y uso real
 
-- [ ] Seleccionar una aplicación propia o flujo de desarrollo real (p. ej.
+- [x] Seleccionar una aplicación propia o flujo de desarrollo real (p. ej.
       LiveCMS/LiveCore o un cliente existente) y una tarea verificable
       no sensible, con medición de fricción actual y objetivo de aceptación.
       No modificar otros repositorios sin autorización específica.
-- [ ] Reutilizar asistente, consola y Lab para verificar el ciclo completo:
+      Cerrado (2026-12-27): cliente = flujo de desarrollo existente con
+      cliente OpenAI-compatible (D-P0.1 opción a, pi); tarea verificable no
+      sensible = extracción JSON con esquema en español sobre datos
+      sintéticos (D-P0.2, validada 6/6 en qwen3-4b y qwen3:0.6b); objetivo
+      de aceptación = puertas ADR-003 D1; línea base de fricción y primer
+      evento real (401 por rotación de clave, resuelto) en
+      `logs/pilot-journal.md` entrada 3.
+- [x] Reutilizar asistente, consola y Lab para verificar el ciclo completo:
       detectar → elegir motor/modelo → presupuesto → iniciar → smoke →
       copiar endpoint → conectar cliente → estado/parada/recuperación.
       Reusar modelos ya instalados; no forzar descargas ni GUI. Mostrar
       siguiente acción concreta cuando falle.
+      Ciclo verificado paso a paso en el nodo estable (2026-12-27):
+      detectar/elegir/presupuesto (`assistant.py --check`), iniciar
+      (`start-server-bg.sh`), smoke (`smoke.py` JSON+SSE), copiar endpoint
+      y conectar cliente (consumo real LAN `liveapi_18`), estado/parada
+      (`console.py status`, `stop-server.sh`); siguiente acción concreta en
+      fallos (campo `next_action`; incidente 401 con recuperación
+      documentada). Modelos ya instalados, sin descargas forzosas ni GUI.
+      La recuperación de versión estable (rollback) es el ensayo Candidate
+      de P1; el flujo guiado integrado lo valida el piloto (ítem siguiente).
 - [x] Completar decisión operativa de Ollama: piezas (i) etiqueta de
       `/runtime` vía estado `BACKEND` + (ii) `start-ollama-bg.sh` /
       `make ollama-bg` con ownership del daemon, implementadas y validadas en
@@ -194,6 +210,9 @@ pruebas acotadas que aporten al piloto.
       éxito funcional, tiempo a primer servicio, intervenciones y fallos;
       verificar que mejora una necesidad real. Si no aporta utilidad,
       corregirlo antes de agregar motores o interfaces.
+      En curso: consumo real LAN autenticado operativo (entrada 3 del
+      diario, jornada 1 registrada con plantilla); las jornadas se acumulan
+      en `logs/pilot-journal.md` hasta la puerta ADR-003 D5.
 
 ### Plan de ejecución de P0 (propuesto; pendiente de aprobación del propietario)
 
