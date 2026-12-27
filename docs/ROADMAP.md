@@ -1,7 +1,7 @@
 # Hoja de ruta
 
-Documento viviente. La [visión de producto](PRODUCT_VISION.md) presenta las hipótesis futuras; este documento mantiene el plan de trabajo vigente. Decisiones arquitectónicas vigentes:
-[ADR-001](adr/001-engine-platform-assistant.md). Las etiquetas de versión son
+Documento viviente. La [visión de producto](PRODUCT_VISION.md) presenta las hipótesis futuras; este documento mantiene el plan de trabajo vigente. Decisión arquitectónica vigente:
+[ADR-001](adr/001-engine-platform-assistant.md). La priorización operativa propuesta está en [ADR-003](adr/003-product-first-operational-compatibility.md); [ADR-002](adr/002-external-catalog-interoperability.md) sigue siendo la propuesta de interoperabilidad externa. Las etiquetas de versión son
 planes de trabajo, no compromisos de fecha: cada hito cierra cuando pasan sus
 criterios de aceptación.
 
@@ -13,8 +13,15 @@ Dentro del alcance:
 - Windows vía WSL2; el camino nativo queda fuera de v1 (trabajo diferido en
   ADR-001 D2).
 - llama.cpp como motor base; Splash y mirai/uzu cuando ya estén instalados.
+  Ollama tiene adaptador validado; exposición operativa pendiente. Nuevos
+  motores se incorporarán por demanda y pruebas reales, no por cobertura.
 - Proxy OpenAI-compatible agnóstico al modelo y al motor, loopback por defecto.
 - Recomendador Rust con esquema `hardware.json` versionado (v1).
+- Prioridad de producto: servicio local/headless fácil de operar, un cliente
+  real y recuperación reproducible. Integraciones de APIs y motores sólo
+  cuando aporten valor verificable; el Lab es herramienta de operación,
+  no un catálogo generalista. Canales Stable/Candidate/Experimental y
+  registro de evidencia son propuestas de evolución (ADR-003).
 - Prioridad propuesta de validación: una GPU discreta con 8, 12, 16, 24 o
   32 GiB de VRAM nominal; rutas diferenciadas para memoria unificada Apple
   Silicon y CPU. Los perfiles de memoria del sistema existentes no cambian.
@@ -23,10 +30,15 @@ Dentro del alcance:
 
 Fuera del alcance:
 
-- Windows nativo, motores propios, descarga parcial de capas, multi-GPU,
-  distribución de pesos y backends remotos en el onboarding.
-- Motores opcionales (Ollama y similares) hasta que se validen conforme al
-  contrato de adaptador y se resuelvan las fricciones de ADR-001 D3.
+- Windows nativo, motores propios, cuantizador/formatos propios, descarga
+  parcial de capas en el recomendador v1, multi-GPU, distribución de pesos,
+  gateway cloud genérico y backends remotos en el onboarding. Registro LAN
+  explícito de nodos independientes sólo como evaluación posterior al piloto;
+  no implica memoria agregada ni administración remota de hosts.
+- Exponer motores opcionales sin validar toda su ruta operativa conforme a
+  ADR-001 D3; un parser implementado no equivale a onboarding soportado.
+- Replicar un explorador de modelos, diseñar una GUI nueva antes de probar
+  utilidad, ni perseguir una actualización automática de producción.
 - DGX Spark, H100/A100, clusters y escenarios de datacenter como objetivos
   de validación de la edición comunidad: evaluación separada, sin promesa
   de soporte ni exclusión artificial por capacidad.
@@ -112,7 +124,7 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       16K y consistente con el cálculo teórico q8_0. `profiles/hardware.json` ajustó pesos y KV de qwen3-4b-q4km
       a los valores medidos (~33% de margen); el overhead se conserva
       conservador (RSS de Metal no aísla asignaciones de GPU). Brecha
-      Linux/CUDA cerrada: instalación limpia Ubuntu 24.04 + RTX 5070 Ti
+      Linux/CUDA cerrada ([`09e49c3`](https://github.com/dcalisaya/llm-lan-server/commit/09e49c348cfe93dc48581b06a3a1054b3c9449b5)): instalación limpia Ubuntu 24.04 (24.04.4 según propietario) + RTX 5070 Ti
       (16 GiB, driver 595, CUDA 13.2, build sm_120 de llama.cpp
       1.2.0-dev fd36a77) — Gemma 3 1B Q4 @4K: RSS pico 1.07 GiB y VRAM pico
       1311 MiB sobre baseline 240 (huella de GPU observable, a diferencia de
@@ -124,15 +136,14 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       `--all-profiles` (requisitos de memoria, reserva del sistema, estimaciones
       y comandos), el Lab los renderiza con el perfil de la máquina destacado y
       muestra los supuestos de `provenance`.
-- [ ] Validar instalaciones limpias en Apple Silicon y Linux x86_64 con y sin
-      CUDA.
-      Progreso: Linux x86_64 **con CUDA** validado en instalación limpia
-      (Ubuntu 24.04 + RTX 5070 Ti: opt-in documentado `GGML_CUDA=ON` +
+- [x] Validar instalación limpia Linux x86_64 **con CUDA** en Ubuntu 24.04
+      + RTX 5070 Ti (16 GiB): opt-in documentado `GGML_CUDA=ON` +
       `CMAKE_CUDA_ARCHITECTURES=120` + `CUDA_TOOLKIT_ROOT`, build completo,
-      resolvedor en fuente `local-build`, smoke E2E, parada limpia). Apple
-      Silicon validado en la Mac Studio de desarrollo (onboarding completo +
-      smoke + mediciones), no en instalación limpia dedicada. Pendiente:
-      camino **sin CUDA** (build CPU) en Linux.
+      resolvedor en fuente `local-build`, smoke E2E JSON/SSE y parada limpia
+      (`09e49c3`). No repetir esta línea base salvo cambios/regresión.
+- [ ] Validar instalación limpia dedicada Apple Silicon. La Mac Studio de
+      desarrollo ya pasó onboarding, smoke y mediciones.
+- [ ] Validar instalación limpia Linux x86_64 **sin CUDA** (build CPU).
 - [x] Recomendaciones de versiones de drivers y motores; distinguir datos
       detectados de supuestos en el Lab y en la salida JSON del recomendador:
       `provenance` (detectado/supuesto) en el esquema v1 y visible en el Lab;
@@ -148,31 +159,83 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       consume cargas de backend (solo el resolvedor de motor). La
       normalización de errores del proxy conserva su envoltorio propio.
 
-## Siguiente investigación propuesta — catálogo externo y evidencia operativa
+## Nuevo enfoque propuesto — del laboratorio al producto usable
 
-Sujeta a revisión de [ADR-002 (propuesto)](adr/002-external-catalog-interoperability.md).
-No sustituye el cierre de v0.3 ni incorpora dependencias o compatibilidad
-nueva. Priorizar los perfiles de consumo y profesionales personales.
+Sujeto a revisión de [ADR-003](adr/003-product-first-operational-compatibility.md).
+El cierre de CUDA permite pasar a un piloto sin duplicar esa validación.
+Las líneas siguientes son prioridades, no fechas ni capacidades entregadas.
+Mantener el trabajo v0.3 restante visible; avanzar en paralelo sólo con
+pruebas acotadas que aporten al piloto.
 
-- [ ] Cerrar la línea base v0.3 en el hardware disponible; dejar explícitos
-      los equipos sin acceso para pruebas y las limitaciones de memoria.
-- [ ] Inventariar una muestra de modelos útiles por tarea y tramo de GPU:
-      referencia CanIRun.ai / `runai` y verificación en fuentes originales,
-      procedencia, unidades, licencias y variantes; sin redistribución no
-      aclarada. Mantener los datos locales conservadores como fallback.
-- [ ] Evaluar una importación manual y opt-in de metadatos JSON; definir
-      normalización, integridad, caducidad, manejo de errores y operación
-      offline sin modificar el contrato v1 existente. Decidir si se
-      justifica ampliar cobertura antes de implementar un importador.
-- [ ] Extender la validación con las herramientas de medición existentes:
-      contexto, memoria, latencia, generación, huella reproducible y errores;
-      distinguir referencias/estimaciones de mediciones reales. Comparar
-      utilidad contra los perfiles actuales antes de aceptar nuevas fuentes.
-- [ ] Como hipótesis operativa posterior, estudiar límites, colas y políticas
-      de selección según la evidencia de uso compartido por pequeños
-      equipos; no afirmar concurrencia, adaptación automática ni soporte
-      de otros motores sin pruebas. Un adaptador de `runai` requerirá su
-      propia evaluación bajo ADR-001 D3, no el importador de metadatos.
+### P0 — Primer servicio usable y uso real
+
+- [ ] Seleccionar una aplicación propia o flujo de desarrollo real (p. ej.
+      LiveCMS/LiveCore o un cliente existente) y una tarea verificable
+      no sensible, con medición de fricción actual y objetivo de aceptación.
+      No modificar otros repositorios sin autorización específica.
+- [ ] Reutilizar asistente, consola y Lab para verificar el ciclo completo:
+      detectar → elegir motor/modelo → presupuesto → iniciar → smoke →
+      copiar endpoint → conectar cliente → estado/parada/recuperación.
+      Reusar modelos ya instalados; no forzar descargas ni GUI. Mostrar
+      siguiente acción concreta cuando falle.
+- [ ] Completar decisión operativa de Ollama (adaptador ya validado,
+      onboarding/arranque y etiqueta de `/runtime` pendientes); confirmar
+      estado/modelo realmente activo y errores sin romper JSON/SSE.
+- [ ] Cerrar brechas de instalación v0.3 (CPU-only y Apple limpia según
+      disponibilidad). Ampliar ensayos al M1/M5 16 GiB y perfiles con
+      recursos estrechos en cuanto existan motores compatibles. No marcar
+      RX 580/Hackintosh como soporte certificado.
+- [ ] Pilotar el flujo elegido durante al menos cinco jornadas de una semana:
+      éxito funcional, tiempo a primer servicio, intervenciones y fallos;
+      verificar que mejora una necesidad real. Si no aporta utilidad,
+      corregirlo antes de agregar motores o interfaces.
+
+### P1 — Compatibilidad verificable y actualización segura
+
+- [ ] Evaluar TensorFold como siguiente motor candidato bajo ADR-001 D3;
+      usar una instalación elegida y modelo compatible; probar contrato,
+      salud, ownership, auth, JSON/SSE, recuperación y cliente. Conservar
+      llama.cpp como base y verificar Splash/mirai por versión real.
+- [ ] Priorizar los endpoints o capacidades que el piloto necesita:
+      Responses API, Anthropic Messages, tools/JSON estructurado,
+      visión o Embeddings cuando el motor/modelo lo permita. No inferir
+      compatibilidad de la API ni alterar silenciosamente el modelo.
+- [ ] Reutilizar runner/medición existentes (hoy smoke de fragmentos de
+      código y tiempo E2E, no evaluación de corrección ni decode puro);
+      añadir pruebas funcionales de tarea, TTFT/prefill/decode cuando se
+      observen, memoria, fallos y huellas reproducibles. Comparar CUDA
+      vs Metal con cargas equivalentes y más modelos, no prometer cifras.
+- [ ] Ensayar versión Candidate en nodo de laboratorio frente a Stable
+      (dos Mac Studio equivalentes según inventario del propietario):
+      versión/artefacto fijados, smoke y prueba real, promoción explícita,
+      recuperación y verificación posterior. Mantener Experimental
+      separado. Registrar estado por combinación, no sólo nombre de motor.
+- [ ] Diseñar detección opt-in de releases/cambios oficiales, sin descargar
+      modelos, instalar releases ni enviar inventario/prompt por defecto;
+      mantener modo offline. Day-Zero es objetivo de detección temprana,
+      no compromiso de soporte el día que se publica una versión.
+
+### P2 — Experimentos acotados y extensión sólo si aportan valor
+
+- [ ] Basalt en RTX 5070 Ti y receta TensorFold-FITQ fijada por
+      `ENGINE_PIN.json`: comparar una carga real con la línea base,
+      medir RAM/VRAM/contexto y calidad; distinguir fork/engine upstream.
+      FITQ es formato/cuantizador, no otro servidor; no implementar
+      conversión masiva. Requisitos documentados/prestaciones de terceros
+      no son validación local. Decidir integrar o descartar con evidencia.
+- [ ] Inventariar una muestra de modelos por tarea y tramo de GPU usando
+      referencias CanIRun.ai/`runai` bajo [ADR-002 (propuesto)](adr/002-external-catalog-interoperability.md):
+      verificar origen, variantes, unidades y licencias.
+      Evaluar importación JSON manual/opt-in con fallback offline sólo si
+      mejora el flujo frente a los perfiles ya incluidos. No clonar
+      catálogos, añadir dependencias obligatorias ni redistribuir sin
+      verificar derechos; un adaptador `runai` requiere decisión aparte.
+- [ ] Tras probar uso compartido, estudiar límites de recursos, colas y
+      registro explícito de uno o dos nodos LAN independientes, con
+      autenticación, control de alias y recuperación. Sin agregación de
+      memoria, administración remota ni enrutamiento automático en v1.
+      No afirmar adaptación automática, concurrencia ni soporte multinodo
+      hasta disponer de evidencia y decisión arquitectónica específica.
 
 ## Diferido (sin fecha)
 
@@ -181,13 +244,11 @@ nueva. Priorizar los perfiles de consumo y profesionales personales.
   Windows en el recomendador Rust, alternativa a `make`, y revisión de scripts
   de setup, arranque, apagado y descarga en una instalación limpia
   (ADR-001 D2).
-- Integración de Ollama y otros motores opcionales: solo después del contrato
-  de adaptador, resolviendo las tres fricciones de ADR-001 D3 (modelo activo
-  único, ausencia de `/props`, registro y ciclo de vida propios). Operación
-  por consola (CLI + daemon), sin dependencia de la App de macOS (ADR-001 D3).
-  Estado: `OllamaAdapter` implementado, registrado y validado contra daemon
-  real (0.40.26); smoke soporta backends sin `/health`. Pendiente: decisión de
-  exposición (onboarding, scripts de arranque y etiqueta de `/runtime`).
+- Otros motores opcionales sin caso de uso ni pruebas que los justifiquen.
+  Ollama deja de figurar como integración puramente diferida: su
+  `OllamaAdapter` está registrado y validado contra daemon real (0.40.26);
+  smoke admite backends sin `/health`. La decisión de exposición (CLI/daemon,
+  no App; onboarding, arranque y etiqueta de `/runtime`) pasa a P0.
 - Descarga parcial de capas y configuraciones multi-GPU en Linux: fuera del
   esquema v1 del recomendador; requeriría un `hardware.json` v2 documentado.
 

@@ -10,6 +10,12 @@ Antes de una iniciativa, revisar AGENTS.md, las decisiones aplicables, el códig
 
 Para investigar diferenciación, contrastar ideas con documentación oficial, proyectos existentes y fuentes independientes. Registrar fuentes, solapamientos e incertidumbre. No afirmar originalidad ni rendimiento sin evidencia; distinguir hipótesis, estimaciones y mediciones reales. Evaluar valor recurrente, factibilidad, mantenimiento y compatibilidad antes de seleccionar una dirección.
 
+## Priorizar utilidad operativa
+
+Antes de ampliar el producto, identificar la tarea real, cliente consumidor, hardware disponible, dolor operativo, alternativa existente, métrica de utilidad y criterio de salida. Revisar [ADR-003 (propuesto)](docs/adr/003-product-first-operational-compatibility.md) y la prioridad vigente del roadmap. Preferir mejorar el flujo existente a crear herramientas paralelas, nuevos repositorios o interfaces; no implementar capacidades por novedad o cantidad de código. Una intervención aprobada debe conservar una configuración funcional anterior y permitir recuperar el servicio.
+
+No repetir pruebas de plataforma cerradas si no hay regresión/cambio relevante; aprovechar evidencia registrada y especificar exactamente qué falta medir. Nuevos motores o protocolos requieren demanda del piloto y contrato probado con el cliente real; medir resultado funcional además de rendimiento. Tratar cualquier release nueva como candidata hasta verificar versión/artefacto, configuración, seguridad y rollback en hardware real. Detección temprana no equivale a soporte ni autoriza instalación automática. Si no hay valor demostrable, detener o diferir la iniciativa sin fabricar pruebas.
+
 ## Diseño y construcción
 
 Definir el problema, usuarios, experiencia mínima, alternativas, límites y criterios verificables antes de implementar una capacidad importante. Mantener operación sin interfaz gráfica (cualquier interfaz visual es opcional y aditiva, nunca requisito) y contratos versionados cuando sean necesarios. Preferir Rust para el cálculo de sistemas y conservar Python para integraciones y el proxy cuando resulte adecuado. Registrar decisiones arquitectónicas en ADR y mantener el roadmap como fuente de planificación.

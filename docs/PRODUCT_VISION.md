@@ -21,7 +21,9 @@ CanIRun.ai y su CLI `runai`, del repositorio independiente de Miguel Ángel Dur�
 
 ## Hipótesis de experiencia principal
 
-Detectar el hardware → explicar configuraciones viables → medir modelos instalados con autorización → seleccionar una configuración según evidencia y prioridades de la persona → ofrecer un endpoint privado estable. La adaptación automática es una hipótesis posterior; no es una capacidad actual.
+Detectar el hardware → elegir un motor/modelo instalado o descargarlo con autorización → configurar un presupuesto viable → arrancar y probar → conectar una aplicación al endpoint privado → operar, diagnosticar y recuperar. Mantener un flujo guiado para quien empieza y control explícito para usuarios avanzados. La adaptación automática es una hipótesis posterior; no es una capacidad actual.
+
+La prueba de valor será un cliente real de Live Developer o un flujo de desarrollo del propietario antes de ampliar funcionalidades. Se propone comprobar uso recurrente durante cinco jornadas de una semana, fricción frente al flujo anterior y recuperación de la configuración estable. El producto no se considera mejor por disponer de más adaptadores o líneas de código. Véase [ADR-003 (propuesto)](adr/003-product-first-operational-compatibility.md).
 
 ## Dirección de arquitectura
 
@@ -29,13 +31,14 @@ Conservar el recomendador Rust, las integraciones Python, el proxy FastAPI y la 
 
 ## Hipótesis de evolución
 
-- Fundación: establecer una línea base y corregir problemas verificados del recomendador y del ciclo de vida.
-- Inteligencia de hardware: memoria disponible, incertidumbre explícita y recomendaciones según el motor.
-- Inference Autopilot: mediciones reproducibles y selección de configuración basada en evidencia.
-- IA adaptativa y red privada multinodo: exploración posterior a la validación del valor principal y la seguridad.
+- Producto usable primero: estabilizar onboarding y ciclo de vida, cerrar brechas de plataforma y conectar un consumidor real. El hardware físico del propietario sirve de laboratorio, no convierte cada motor en soporte certificado.
+- Compatibilidad continua: una referencia estable de llama.cpp, aprovechar adaptadores existentes y evaluar TensorFold, Basalt y TensorFold-FITQ según necesidad y pruebas de hardware. FITQ es formato y cuantizador, no un motor HTTP. Distinguir Stable, Candidate y Experimental; detectar novedades tempranamente sin instalación automática ni compromiso de soporte inmediato.
+- Inteligencia de hardware y evidencia operativa: memoria disponible, incertidumbre explícita, mediciones reproducibles por configuración y recomendaciones según motor. El catálogo externo es un insumo opcional, no el producto.
+- Inference Autopilot: selección de configuración basada en evidencia como hipótesis posterior, sin cambiar silenciosamente el modelo/calidad.
+- Red privada de nodos independientes: explorar registro autenticado y operación compartida tras validar el uso individual. No agregación de memoria, cluster distribuido ni administración remota como objetivo inicial.
 
 Inteligencia de hardware e Inference Autopilot son candidatos iniciales, no decisiones definitivas. [La hoja de ruta](ROADMAP.md) contiene el trabajo vigente; [el marco de ingeniería](../MASTER_PROMPT.md) orienta la investigación y validación.
 
 ## Aceptación
 
-Una persona sin experiencia previa entiende el valor principal; el flujo elegido funciona de extremo a extremo en hardware validado; las recomendaciones distinguen estimaciones y mediciones; la instalación y las pruebas son reproducibles; y el acceso LAN es opcional y autenticado. La visión no afirma implementación, rendimiento ni originalidad que no se hayan demostrado.
+Una persona sin experiencia previa entiende el valor principal; el flujo elegido funciona de extremo a extremo en hardware validado con un cliente real; las recomendaciones distinguen estimaciones y mediciones; instalación, pruebas y recuperación de versión estable son reproducibles; y el acceso LAN es opcional y autenticado. La visión no afirma implementación, rendimiento ni originalidad que no se hayan demostrado.
