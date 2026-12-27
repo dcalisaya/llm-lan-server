@@ -196,10 +196,116 @@ class OpenAICatalogAdapter(BackendAdapter):
         )
 
 
+class OllamaAdapter(BackendAdapter):
+    """Ollama: OpenAI-compatible surface plus native /api/ps and /api/show.
+
+    Resolves the ADR-001 D3 frictions (see docs/adapter-contract.md):
+
+    1. Active model comes from ``/api/ps`` (the loaded models). The public
+       ``/v1/models`` lists *installed* models, not loaded ones, so it can
+       never select the active model on its own. Zero or several loaded
+       models report ``active_id=None`` — the proxy refuses to guess, like
+       the E2E smoke.
+    2. No ``/props``: the context comes from the ``/api/ps`` entry
+       (``context_length``, the effective runtime context) or, as a
+       fallback, from ``/api/show`` ``model_info`` (``<arch>.context_length``,
+       the model maximum). ``/api/show`` is POST-only (GET returns 405).
+       Absent everywhere, the field is declared unavailable.
+    3. Ownership stays with Ollama's own model library (``ollama pull``/``rm``);
+       this adapter and the proxy never download or delete models.
+
+    Payloads are injected by the caller (the adapter performs no I/O):
+    ``/api/version`` for health, ``/v1/models`` + ``/api/ps`` for the
+    catalog, ``/api/ps`` + ``/api/show`` for the runtime. Shapes validated
+    against Ollama 0.40.26 on macOS (see the contract doc).
+    """
+
+    name = "ollama"
+    health_path = "/api/version"
+    runtime_path = "/api/ps"
+
+    def parse_health(self, status_code: int, payload: Any) -> bool:
+        return (
+            status_code == 200
+            and isinstance(payload, dict)
+            and bool(payload.get("version"))
+        )
+
+    def parse_catalog(self, payload: Any, loaded_payload: Any = None) -> Catalog:
+        """Catalog from installed models; active only from the loaded list.
+
+        ``payload`` is ``/v1/models`` (installed models). The base parser's
+        active-id guess is ignored here: installed is not loaded. ``active_id``
+        is set only when ``/api/ps`` reports exactly one loaded model.
+        """
+        served = super().parse_catalog(payload).served_ids
+        loaded = (
+            loaded_payload.get("models") if isinstance(loaded_payload, dict) else None
+        )
+        names = [
+            entry["name"]
+            for entry in (loaded if isinstance(loaded, list) else [])
+            if isinstance(entry, dict)
+            and isinstance(entry.get("name"), str)
+            and entry["name"].strip()
+        ]
+        active = names[0] if len(names) == 1 else None
+        return Catalog(served, active)
+
+    def parse_runtime(
+        self, runtime_payload: Any, catalog_payload: Any = None
+    ) -> RuntimeInfo:
+        """Build RuntimeInfo from ``/api/ps`` (+ optional ``/api/show``).
+
+        ``runtime_payload`` is the ``/api/ps`` payload; ``catalog_payload`` is
+        an optional ``/api/show`` payload used only as the context fallback.
+        Raises ValueError unless exactly one model is loaded.
+        """
+        models = (
+            runtime_payload.get("models")
+            if isinstance(runtime_payload, dict)
+            else None
+        )
+        entries = [
+            entry
+            for entry in (models if isinstance(models, list) else [])
+            if isinstance(entry, dict) and isinstance(entry.get("name"), str)
+        ]
+        if len(entries) != 1:
+            raise ValueError(
+                "ollama /api/ps must report exactly one loaded model "
+                f"(got {len(entries)})"
+            )
+        entry = entries[0]
+        context = _positive_int(entry.get("context_length"))
+        if context is None and isinstance(catalog_payload, dict):
+            model_info = catalog_payload.get("model_info")
+            if isinstance(model_info, dict):
+                for key, value in model_info.items():
+                    if isinstance(key, str) and key.endswith(".context_length"):
+                        context = _positive_int(value)
+                        if context is not None:
+                            break
+        info = {
+            "context": context,
+            "slots": None,
+            "model_path": None,
+            "build_info": None,
+        }
+        return RuntimeInfo(
+            backend=self.name,
+            source="/api/ps",
+            model=str(entry["name"]),
+            unavailable=tuple(k for k in OPTIONAL_RUNTIME_FIELDS if info[k] is None),
+            **info,
+        )
+
+
 ADAPTERS: dict[str, BackendAdapter] = {
     "llama.cpp": LlamaCppAdapter(),
     "splash": OpenAICatalogAdapter("splash", "Splash"),
     "mirai": OpenAICatalogAdapter("mirai"),
+    "ollama": OllamaAdapter(),
 }
 
 

@@ -138,6 +138,9 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
   de adaptador, resolviendo las tres fricciones de ADR-001 D3 (modelo activo
   único, ausencia de `/props`, registro y ciclo de vida propios). Operación
   por consola (CLI + daemon), sin dependencia de la App de macOS (ADR-001 D3).
+  Estado: `OllamaAdapter` implementado, registrado y validado contra daemon
+  real (0.40.26); smoke soporta backends sin `/health`. Pendiente: decisión de
+  exposición (onboarding, scripts de arranque y etiqueta de `/runtime`).
 - Descarga parcial de capas y configuraciones multi-GPU en Linux: fuera del
   esquema v1 del recomendador; requeriría un `hardware.json` v2 documentado.
 

@@ -227,6 +227,20 @@ def resolve_active_model_id(backend_models, public_models):
     return active_id, None
 
 
+def catalog_health_ok(status, payload):
+    """Health signal for backends without a /health endpoint.
+
+    Ollama (and other OpenAI-only engines) expose their models through
+    /v1/models instead; a non-empty catalog is their health signal — the same
+    rule the proxy /health fallback, status.py and the adapter contract use.
+    """
+    return (
+        status == 200
+        and isinstance(payload, dict)
+        and bool(payload.get("data"))
+    )
+
+
 def is_backend_up(host, port):
     """Return True if a TCP connection to host:port succeeds quickly."""
     try:
@@ -346,13 +360,22 @@ def sse_stream_status(status, headers, text):
 
 
 def _wait_backend_ready():
-    """Wait until the backend /health says ok. Return True/False."""
+    """Wait until the backend is ready. Return True/False.
+
+    Ready means a healthy /health (llama.cpp) or, for engines without that
+    endpoint such as Ollama, a non-empty /v1/models catalog.
+    """
     deadline = time.monotonic() + DEFAULT_TIMEOUT
     while time.monotonic() < deadline:
         status, payload = http_get_json(
             f"{BACKEND_BASE}/health", timeout=5
         )
         if status == 200 and classify_health(payload) == "ok":
+            return True
+        cat_status, cat_payload = http_get_json(
+            f"{BACKEND_BASE}/v1/models", timeout=5
+        )
+        if catalog_health_ok(cat_status, cat_payload):
             return True
         time.sleep(0.5)
     return False

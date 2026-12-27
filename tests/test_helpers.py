@@ -42,6 +42,22 @@ def test_classify_health(payload, expected):
     assert smoke.classify_health(payload) == expected
 
 
+@pytest.mark.parametrize(
+    "status,payload,expected",
+    [
+        (200, {"data": [{"id": "m"}]}, True),
+        (200, {"data": []}, False),
+        (200, {}, False),
+        (404, {"data": [{"id": "m"}]}, False),
+        (200, None, False),
+        (None, None, False),
+    ],
+)
+def test_catalog_health_ok(status, payload, expected):
+    """Engines without /health (e.g. Ollama) signal health via their catalog."""
+    assert smoke.catalog_health_ok(status, payload) is expected
+
+
 def test_resolve_active_model_id_uses_backend_and_refuses_ambiguity():
     public = {"data": [{"id": "local-model", "backend_model": "loaded"}]}
     assert smoke.resolve_active_model_id({"data": [{"id": "loaded"}]}, public) == ("loaded", None)
