@@ -195,8 +195,10 @@ pruebas acotadas que aporten al piloto.
 Secuencia con dependencias:
 
 1. **Decisiones del propietario** (bloquean el piloto; opciones y
-   recomendación abajo). Estado: D-P0.1 **decidida (opción a)**;
-   D-P0.2 y D-P0.3 pendientes.
+   recomendación abajo). Estado: D-P0.1 **decidida (opción a)**; D-P0.2 y
+   D-P0.3 **aprobadas según recomendación** (extracción JSON como primera
+   tarea; Ollama (i)+(ii) ahora), con la condición de validar el flujo
+   primero en el nodo estable de desarrollo.
 2. **Brechas v0.3 ejecutables ya**: build CPU-only en la RTX 5070 Ti (cierra
    el ítem «sin CUDA» de instalaciones limpias); instalación limpia Apple
    dedicada cuando exista equipo libre (no bloquea el piloto).
@@ -223,16 +225,14 @@ Decisiones que desbloquean el piloto:
   OpenAI-compatible: apuntar la configuración del cliente al endpoint local
   sin modificar repos. LiveCMS/LiveCore como cliente (opción b) sólo si (a)
   aporta. La primera tarea verificable queda sujeta a D-P0.2.
-- **D-P0.2 Primera tarea verificable.** Opciones: extracción JSON con
-  esquema en español sobre datos sintéticos, o tarea de código con prueba de
-  aceptación. Recomendación: extracción JSON (resultado verificable trivial,
-  sin entorno aislado adicional); la tarea de código queda segunda.
-- **D-P0.3 Exposición operativa de Ollama.** Piezas: (i) etiqueta correcta
-  de `/runtime` para backends de solo catálogo (hoy `splash` por el respaldo
-  de `/props`); (ii) `start-ollama-bg.sh` con ownership de su daemon;
-  (iii) opción en el onboarding. Recomendación: (i)+(ii) ahora (adaptador ya
-  validado; cambio acotado, JSON/SSE intactos); (iii) sólo si el piloto
-  demanda un segundo motor (evita ampliar alcance antes de la puerta D5).
+- **D-P0.2 Primera tarea verificable — APROBADA (propietario,
+  2026-12-27): extracción JSON** con esquema en español sobre datos
+  sintéticos (la tarea de código queda segunda).
+- **D-P0.3 Exposición operativa de Ollama — APROBADA (propietario,
+  2026-12-27): piezas (i)+(ii) ahora** (etiqueta correcta de `/runtime`
+  para backends de solo catálogo y `start-ollama-bg.sh` con ownership de su
+  daemon); la opción de onboarding (iii) sólo si el piloto demanda un
+  segundo motor (evita ampliar alcance antes de la puerta D5).
 
 Nada de este plan se ejecuta sin aprobación; los ítems P0/P1/P2 siguen
 siendo prioridades, no compromisos.
