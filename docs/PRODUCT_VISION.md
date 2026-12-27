@@ -42,3 +42,13 @@ Inteligencia de hardware e Inference Autopilot son candidatos iniciales, no deci
 ## Aceptación
 
 Una persona sin experiencia previa entiende el valor principal; el flujo elegido funciona de extremo a extremo en hardware validado con un cliente real; las recomendaciones distinguen estimaciones y mediciones; instalación, pruebas y recuperación de versión estable son reproducibles; y el acceso LAN es opcional y autenticado. La visión no afirma implementación, rendimiento ni originalidad que no se hayan demostrado.
+
+## Cinco preguntas permanentes de aceptación
+
+1. ¿Qué modelos puedo ejecutar realmente?
+2. ¿Qué motor funciona mejor en mi equipo?
+3. ¿Cómo inicio un servicio sin configurar decenas de parámetros?
+4. ¿Cómo conecto mis aplicaciones a ese servicio?
+5. ¿Cómo actualizo sin romper lo que ya funciona?
+
+El [ADR-004](adr/004-onboarding-fresh-install.md) define evidencia y límites para cada pregunta. El diagnóstico debe identificar la ruta del OS y viabilidad antes de invertir tiempo o modificar el equipo. No declarar producto completo hasta superar las cinco puertas; cada hito incremental registra las que aborda.
