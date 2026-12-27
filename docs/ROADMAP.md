@@ -101,12 +101,18 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       corridas con modelos presentes en macOS y Linux para reemplazar o ajustar
       los valores estimados. No hay pesos locales disponibles en el entorno
       actual.
-- [ ] Lab presenta recomendaciones, requisitos y comandos para los perfiles de
-      8, 12, 16 y 32+ GiB.
+- [x] Lab presenta recomendaciones, requisitos y comandos para los perfiles de
+      8, 12, 16 y 32+ GiB: el recomendador expone los cuatro tramos con
+      `--all-profiles` (requisitos de memoria, reserva del sistema, estimaciones
+      y comandos), el Lab los renderiza con el perfil de la máquina destacado y
+      muestra los supuestos de `provenance`.
 - [ ] Validar instalaciones limpias en Apple Silicon y Linux x86_64 con y sin
       CUDA.
-- [ ] Recomendaciones de versiones de drivers y motores; distinguir datos
-      detectados de supuestos en el Lab y en la salida JSON del recomendador.
+- [x] Recomendaciones de versiones de drivers y motores; distinguir datos
+      detectados de supuestos en el Lab y en la salida JSON del recomendador:
+      `provenance` (detectado/supuesto) en el esquema v1 y visible en el Lab;
+      guía de versiones de drivers y motores documentada en `operations.md`
+      (la detección automática de versiones queda fuera del alcance).
 - [x] Contrato de adaptador de backend documentado y versionado
       ([adapter-contract.md](adapter-contract.md), `src/server/adapters.py`,
       16 tests) para llama.cpp, Splash y mirai/uzu; habilita los motores

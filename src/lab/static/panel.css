@@ -41,3 +41,8 @@ dd { margin: .2rem 0 0; overflow-wrap: anywhere; }
 article { border: 1px solid var(--border); padding: 1rem; border-radius: .5rem; overflow-wrap: anywhere; }
 pre { background: var(--terminal); color: var(--on-terminal); padding: .85rem; border-radius: .4rem; overflow-x: auto; margin: .65rem 0 0; }
 #status { margin-top: 1rem; }
+#profiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: 1rem; }
+ul.candidates { margin: .5rem 0 0; padding-left: 1.1rem; }
+ul.candidates li { margin-bottom: .6rem; }
+ul.candidates pre { margin-top: .3rem; }
+ul.assumptions { margin: .35rem 0 .65rem; padding-left: 1.1rem; color: var(--secondary); font-size: .9rem; }

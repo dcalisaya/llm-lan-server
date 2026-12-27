@@ -49,7 +49,7 @@ descarga parcial de capas ni configuraciones con varias GPU.
 
 ## Arquitectura
 
-- `recommender/`: CLI Rust y salida JSON versionada.
+- `recommender/`: CLI Rust y salida JSON versionada ([esquemas](docs/recommender-schema.md)).
 - `profiles/`: presupuestos de hardware y estimaciones de modelos.
 - `src/lab/`: panel local de diagnóstico de hardware y motores.
 - `src/server/`: proxy compatible con OpenAI.

@@ -33,7 +33,7 @@ def diagnostics():
     if binary.is_file():
         try:
             result = subprocess.run(
-                [str(binary), "--profiles", str(PROJECT_DIR / "profiles/hardware.json"), "--json"],
+                [str(binary), "--profiles", str(PROJECT_DIR / "profiles/hardware.json"), "--json", "--all-profiles"],
                 cwd=PROJECT_DIR, capture_output=True, text=True, timeout=5, check=True,
             )
             recommendation = json.loads(result.stdout)

@@ -4,6 +4,8 @@ const hardwareList = document.querySelector("#hardware");
 const engineList = document.querySelector("#engine");
 const runtimeList = document.querySelector("#runtimes");
 const recommendationBox = document.querySelector("#recommendation");
+const assumptionsBox = document.querySelector("#assumptions");
+const profilesBox = document.querySelector("#profiles");
 const format = new Intl.NumberFormat("es", { maximumFractionDigits: 1 });
 
 function element(tag, text) {
@@ -111,6 +113,49 @@ function renderRecommendation(recommendation) {
   recommendationBox.replaceChildren(summary, ...cards, element("p", "Estimaciones iniciales; verifica el consumo real antes de subir el contexto."));
 }
 
+function renderAssumptions(recommendation) {
+  const provenance = recommendation && recommendation.provenance;
+  const assumed = provenance && provenance.assumed;
+  if (!Array.isArray(assumed) || !assumed.length) {
+    assumptionsBox.replaceChildren();
+    return;
+  }
+  const list = document.createElement("ul");
+  list.className = "assumptions";
+  for (const item of assumed) list.append(element("li", item));
+  assumptionsBox.replaceChildren(
+    element("p", "Supuestos y estimaciones (valores del esquema o deducidos, no medidos):"),
+    list,
+  );
+}
+
+function renderProfiles(recommendation) {
+  const profiles = recommendation && recommendation.profiles;
+  if (!Array.isArray(profiles) || !profiles.length) {
+    profilesBox.replaceChildren(element("p", "Ejecuta make lab con Rust instalado para ver los perfiles de memoria."));
+    return;
+  }
+  const cards = profiles.map(profile => {
+    const card = document.createElement("article");
+    const title = profile.matched ? `${profile.label} · perfil de este equipo` : profile.label;
+    card.append(element("h3", title));
+    card.append(element("p", `Memoria ${profile.min_memory_gib}–${profile.max_memory_gib} GiB · reserva del sistema ${profile.system_reserve_gib} GiB`));
+    const list = document.createElement("ul");
+    list.className = "candidates";
+    for (const candidate of profile.candidates || []) {
+      const item = document.createElement("li");
+      item.append(element("span", `${candidate.label} · ${candidate.runtime} · ${candidate.context_tokens / 1024}K de contexto · estimación ${format.format(candidate.estimated_total_gib)} GiB`));
+      const pre = document.createElement("pre");
+      pre.append(element("code", candidate.command));
+      item.append(pre);
+      list.append(item);
+    }
+    card.append(list);
+    return card;
+  });
+  profilesBox.replaceChildren(...cards);
+}
+
 async function detect() {
   refresh.disabled = true;
   status.textContent = "Detectando el equipo…";
@@ -122,6 +167,8 @@ async function detect() {
     renderEngine(data.engine);
     renderRuntimes(data.runtimes);
     renderRecommendation(data.recommendation);
+    renderAssumptions(data.recommendation);
+    renderProfiles(data.recommendation);
     status.textContent = "Diagnóstico actualizado.";
   } catch {
     status.textContent = "El diagnóstico no respondió. Verifica el panel en la terminal y vuelve a intentarlo.";

@@ -68,6 +68,16 @@ Ollama se considerará después de definir el contrato de adaptador del backend 
 
 Se descartan para v1: **vLLM** (su ruta óptima es CUDA/Linux y eleva los requisitos de instalación para los perfiles de 8–16 GiB), **SGLang** (pila de serving orientada a GPUs que no aporta al onboarding local de bajo consumo), **LM Studio** (aplicación de escritorio con ciclo de vida propio) y **candle** (biblioteca, no motor HTTP intercambiable).
 
+## Versiones de drivers y motores
+
+La orientación de versiones es documentación, no automatización: el recomendador no consulta APIs de versiones y el Lab distingue datos detectados de supuestos (`provenance`).
+
+- **llama.cpp (motor base):** en macOS, preferir la botella de Homebrew (`brew install llama.cpp`); el resolvedor la encuentra en `PATH`. Para modelos de visión (Gemma 3 4B o superior) se necesita un build con soporte multimodal (MTMD): verifica `tools/mtmd/README.md` de tu build. La variante Gemma 3 1B no admite visión con ningún build.
+- **Linux NVIDIA (CUDA opt-in):** la línea base CUDA 12 requiere controlador NVIDIA 525.60.13 o posterior en Linux; para cada versión del toolkit, la tabla oficial de controladores de NVIDIA es la referencia vigente. Actívalo con `GGML_CUDA=ON` y `CMAKE_CUDA_ARCHITECTURES` para tu GPU (ver «Plataformas admitidas»).
+- **Splash / mirai-uzu:** su versión depende de la instalación; `make status` informa la versión del backend activo.
+
+Si un modelo no anuncia soporte de imagen, debe fallar de forma clara: `python scripts/smoke.py --vision` sobre un modelo de solo texto debe devolver error, nunca pasar en silencio.
+
 ## Asistente de configuración
 
 `python scripts/assistant.py` ejecuta un flujo guiado e idempotente de onboarding (ADR-001 D4): detecta plataforma, RAM, GPU y herramientas; resuelve el motor; presenta el perfil y el presupuesto con la reserva del sistema; guía la descarga; actualiza el registro local ignorado con backup; arranca el backend en loopback y verifica `/health` y `/v1/models` antes de anunciar éxito.
@@ -109,7 +119,7 @@ make status
 make smoke
 ```
 
-Las recomendaciones estiman memoria para pesos, runtime y KV cache y reservan memoria para el sistema. Ajusta contexto y cuantización al modelo real. El comando sugerido solo arrancará si ese modelo ya está registrado y sus archivos están presentes.
+Las recomendaciones estiman memoria para pesos, runtime y KV cache y reservan memoria para el sistema. Ajusta contexto y cuantización al modelo real. El comando sugerido solo arrancará si ese modelo ya está registrado y sus archivos están presentes. Los esquemas de entrada y salida están versionados: [recommender-schema.md](recommender-schema.md); la salida JSON distingue datos detectados (`provenance.detected`) de supuestos (`provenance.assumed`), y el Lab muestra los cuatro tramos de memoria con sus requisitos y comandos.
 
 ### Medir memoria de un modelo
 

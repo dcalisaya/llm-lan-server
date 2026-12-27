@@ -17,6 +17,59 @@ struct Candidate {
 #[derive(Serialize)]
 struct Hardware { platform: String, architecture: String, memory_gib: Option<f64>, gpu_free_gib: Option<f64> }
 
+// Per-profile reference view (--all-profiles): every tier with its memory
+// requirements, system reserve and candidate estimates/commands. Additive to
+// output schema v1; see docs/recommender-schema.md.
+#[derive(Serialize)]
+struct CandidateView {
+    model_key: String, label: String, runtime: String, context_tokens: u64,
+    weights_gib: f64, runtime_overhead_gib: f64, kv_cache_gib: f64,
+    estimated_total_gib: f64, command: String,
+}
+#[derive(Serialize)]
+struct ProfileView {
+    id: String, label: String, min_memory_gib: f64, max_memory_gib: f64,
+    system_reserve_gib: f64, matched: bool, candidates: Vec<CandidateView>,
+}
+
+fn candidate_view(c: &Candidate) -> CandidateView {
+    CandidateView {
+        model_key: c.model_key.clone(), label: c.label.clone(),
+        runtime: c.runtime.clone(), context_tokens: c.context_tokens,
+        weights_gib: c.weights_gib, runtime_overhead_gib: c.runtime_overhead_gib,
+        kv_cache_gib: c.kv_cache_gib,
+        estimated_total_gib: c.weights_gib + c.runtime_overhead_gib + c.kv_cache_gib,
+        command: format!("make up MODEL={}", c.model_key),
+    }
+}
+
+fn profile_views(profiles: &[Profile], matched_id: &str) -> Vec<ProfileView> {
+    profiles.iter().map(|p| ProfileView {
+        id: p.id.clone(), label: p.label.clone(),
+        min_memory_gib: p.min_memory_gib, max_memory_gib: p.max_memory_gib,
+        system_reserve_gib: p.system_reserve_gib, matched: p.id == matched_id,
+        candidates: p.candidates.iter().map(candidate_view).collect(),
+    }).collect()
+}
+
+// Which output values are measured versus derived/assumed (ADR-001: report
+// unknown hardware fields instead of guessing; estimates stay labeled).
+fn provenance() -> serde_json::Value {
+    serde_json::json!({
+        "detected": [
+            "hardware.platform", "hardware.architecture",
+            "hardware.memory_gib", "hardware.gpu_free_gib"
+        ],
+        "assumed": [
+            "profile.id: nearest-range selection from detected memory (hardware.json v1 ranges)",
+            "profile.system_reserve_gib: schema value from profiles/hardware.json",
+            "profile.usable_memory_gib: detected memory minus the system reserve",
+            "profile.device_budget_gib: detected free VRAM minus a 1.5 GiB device reserve (NVIDIA mode)",
+            "recommendations[].estimated_total_gib: weights + runtime overhead + KV cache estimate"
+        ]
+    })
+}
+
 fn command(args: &[&str]) -> Option<String> {
     let (program, rest) = args.split_first()?;
     let output = Command::new(program).args(rest).output().ok()?;
@@ -52,6 +105,7 @@ fn main() {
     let mut platform_override = None;
     let mut catalog_path = "profiles/hardware.json".to_string();
     let mut json = false;
+    let mut all_profiles = false;
     let args: Vec<String> = env::args().skip(1).collect();
     let mut i = 0;
     while i < args.len() {
@@ -60,7 +114,8 @@ fn main() {
             "--platform" if i + 1 < args.len() => { platform_override = Some(args[i + 1].clone()); i += 1; },
             "--profiles" if i + 1 < args.len() => { catalog_path = args[i + 1].clone(); i += 1; },
             "--json" => json = true,
-            "--help" | "-h" => { println!("Usage: llm-lan-server-recommend [--memory-gib N] [--platform macos-apple-silicon|linux] [--profiles FILE] [--json]"); return; },
+            "--all-profiles" => all_profiles = true,
+            "--help" | "-h" => { println!("Usage: llm-lan-server-recommend [--memory-gib N] [--platform macos-apple-silicon|linux] [--profiles FILE] [--json] [--all-profiles]"); return; },
             other => { eprintln!("Unknown option: {other}"); std::process::exit(2); }
         }
         i += 1;
@@ -97,7 +152,10 @@ fn main() {
         (a.weights_gib + a.kv_cache_gib).total_cmp(&(b.weights_gib + b.kv_cache_gib))
     });
     if json {
-        let result = serde_json::json!({"schema_version":1,"hardware":hardware,"profile":{"id":profile.id,"label":profile.label,"system_reserve_gib":profile.system_reserve_gib,"usable_memory_gib":available,"recommendation_device":if gpu_mode {"nvidia-vram"} else {"system-memory"},"device_budget_gib":gpu_budget},"recommendations":candidates.iter().map(|c| serde_json::json!({"model_key":c.model_key,"label":c.label,"runtime":c.runtime,"context_tokens":c.context_tokens,"estimated_total_gib":c.weights_gib+c.runtime_overhead_gib+c.kv_cache_gib,"command":format!("make up MODEL={}",c.model_key)})).collect::<Vec<_>>(),"note":"Estimates only: actual memory use depends on model architecture, runtime, KV cache settings, and other active apps."});
+        let mut result = serde_json::json!({"schema_version":1,"hardware":hardware,"profile":{"id":profile.id,"label":profile.label,"system_reserve_gib":profile.system_reserve_gib,"usable_memory_gib":available,"recommendation_device":if gpu_mode {"nvidia-vram"} else {"system-memory"},"device_budget_gib":gpu_budget},"recommendations":candidates.iter().map(|c| serde_json::json!({"model_key":c.model_key,"label":c.label,"runtime":c.runtime,"context_tokens":c.context_tokens,"estimated_total_gib":c.weights_gib+c.runtime_overhead_gib+c.kv_cache_gib,"command":format!("make up MODEL={}",c.model_key)})).collect::<Vec<_>>(),"provenance":provenance(),"note":"Estimates only: actual memory use depends on model architecture, runtime, KV cache settings, and other active apps."});
+        if all_profiles {
+            result["profiles"] = serde_json::to_value(profile_views(&catalog.profiles, &profile.id)).unwrap();
+        }
         println!("{}", serde_json::to_string_pretty(&result).unwrap());
         return;
     }
@@ -129,7 +187,7 @@ fn select_profile(profiles: &[Profile], memory_gib: f64) -> &Profile {
 
 #[cfg(test)]
 mod tests {
-    use super::{select_profile, Catalog};
+    use super::{profile_views, provenance, select_profile, Catalog, ProfileView};
 
     fn profiles() -> Catalog {
         serde_json::from_str(include_str!("../../profiles/hardware.json")).unwrap()
@@ -151,6 +209,35 @@ mod tests {
     fn above_highest_memory_uses_largest_profile() {
         let catalog = profiles();
         assert_eq!(select_profile(&catalog.profiles, 36.0).id, "32gb-plus");
+    }
+
+    #[test]
+    fn profile_views_cover_every_tier_and_mark_the_match() {
+        let catalog = profiles();
+        let views = profile_views(&catalog.profiles, "12gb");
+        let ids: Vec<&str> = views.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(ids, vec!["8gb", "12gb", "16gb", "32gb-plus"]);
+        let matched: Vec<&ProfileView> = views.iter().filter(|v| v.matched).collect();
+        assert_eq!(matched.len(), 1);
+        assert_eq!(matched[0].id, "12gb");
+        for view in &views {
+            assert!(!view.candidates.is_empty());
+            for candidate in &view.candidates {
+                assert_eq!(candidate.command, format!("make up MODEL={}", candidate.model_key));
+                let expected = candidate.weights_gib + candidate.runtime_overhead_gib + candidate.kv_cache_gib;
+                assert!((candidate.estimated_total_gib - expected).abs() < 1e-9);
+            }
+        }
+    }
+
+    #[test]
+    fn provenance_separates_detected_from_assumed() {
+        let value = provenance();
+        let detected = value["detected"].as_array().unwrap();
+        let assumed = value["assumed"].as_array().unwrap();
+        assert!(detected.iter().any(|item| item == "hardware.memory_gib"));
+        assert!(assumed.iter().any(|item| item.as_str().unwrap().contains("estimated_total_gib")));
+        assert!(!assumed.iter().any(|item| item == "hardware.memory_gib"));
     }
 }
 
