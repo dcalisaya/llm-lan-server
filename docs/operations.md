@@ -111,6 +111,35 @@ make smoke
 
 Las recomendaciones estiman memoria para pesos, runtime y KV cache y reservan memoria para el sistema. Ajusta contexto y cuantización al modelo real. El comando sugerido solo arrancará si ese modelo ya está registrado y sus archivos están presentes.
 
+### Medir memoria de un modelo
+
+Las cifras del catálogo son estimaciones. Para medir un caso real, descarga y
+acepta los términos del modelo por tu cuenta, arráncalo con el contexto que
+quieras evaluar y toma el PID del proceso `llama-server`. La herramienta mide
+RSS del proceso en el intervalo indicado y registra el tamaño exacto del GGUF;
+el tamaño del archivo no equivale al uso de memoria. Copia el tamaño de KV
+cache que informa el log de arranque de llama.cpp al argumento
+`--kv-cache-gib` para guardarlo junto con la medición. Para incluir el pico de
+carga, inicia la captura apenas exista el proceso y antes de que termine de
+cargar el modelo; en corridas solo de inferencia, registra que el pico de
+carga no fue observado.
+
+```sh
+python3 scripts/measure-memory.py <PID> \
+  --model models/<archivo.gguf> --context 4096 \
+  --duration 120 --interval 0.5 --kv-cache-gib 0.45 \
+  --output measurement.json
+```
+
+Ejecuta cada contexto desde un arranque limpio, con las mismas opciones de
+cuantización de KV y descarga de capas. Registra por separado modelo y
+proyector para casos visuales. Repite las corridas en macOS Apple Silicon y
+Linux x86_64 (CPU y CUDA opt-in), con aplicaciones de fondo anotadas; no
+compares RSS entre máquinas como si representara memoria disponible del
+sistema. El JSON usa bytes y GiB (GiB = 2^30 bytes), e incluye sistema,
+arquitectura, contexto, RSS inicial/pico, tamaño exacto del archivo y KV
+informado por el runtime. No contiene rutas locales.
+
 ## Clientes
 
 Usa `http://127.0.0.1:8082/v1` en clientes locales. El proxy expone un ID estable y redirige las solicitudes al modelo activo. Comprueba `/health` antes de enviar completions. Los clientes se conectan al proxy, nunca directamente al backend.

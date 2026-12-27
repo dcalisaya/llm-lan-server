@@ -97,6 +97,10 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       margen de seguridad y memoria disponible bajo carga: medir RSS, KV cache
       y pico de carga en macOS y Linux, y registrar el tamaño real de los
       archivos descargados.
+      Herramienta de captura disponible: `scripts/measure-memory.py`; faltan
+      corridas con modelos presentes en macOS y Linux para reemplazar o ajustar
+      los valores estimados. No hay pesos locales disponibles en el entorno
+      actual.
 - [ ] Lab presenta recomendaciones, requisitos y comandos para los perfiles de
       8, 12, 16 y 32+ GiB.
 - [ ] Validar instalaciones limpias en Apple Silicon y Linux x86_64 con y sin
