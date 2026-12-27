@@ -111,8 +111,14 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       @16K 3.69 GiB (archivo 2.33 GiB); ΔKV ≈ 0.30 GiB/4K tokens, lineal hasta
       16K y consistente con el cálculo teórico q8_0. `profiles/hardware.json` ajustó pesos y KV de qwen3-4b-q4km
       a los valores medidos (~33% de margen); el overhead se conserva
-      conservador (RSS de Metal no aísla asignaciones de GPU). Faltan corridas
-      en Linux y más modelos; registros en `logs/measure-*.json` (locales).
+      conservador (RSS de Metal no aísla asignaciones de GPU). Brecha
+      Linux/CUDA cerrada: instalación limpia Ubuntu 24.04 + RTX 5070 Ti
+      (16 GiB, driver 595, CUDA 13.2, build sm_120 de llama.cpp
+      1.2.0-dev fd36a77) — Gemma 3 1B Q4 @4K: RSS pico 1.07 GiB y VRAM pico
+      1311 MiB sobre baseline 240 (huella de GPU observable, a diferencia de
+      Metal); chat 200, smoke E2E completo y parada limpia. Registros en
+      `logs/measure-*.json` de cada máquina (locales). Faltan: más modelos y
+      la comparativa directa CUDA vs Metal bajo la misma carga.
 - [x] Lab presenta recomendaciones, requisitos y comandos para los perfiles de
       8, 12, 16 y 32+ GiB: el recomendador expone los cuatro tramos con
       `--all-profiles` (requisitos de memoria, reserva del sistema, estimaciones
@@ -120,6 +126,13 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       muestra los supuestos de `provenance`.
 - [ ] Validar instalaciones limpias en Apple Silicon y Linux x86_64 con y sin
       CUDA.
+      Progreso: Linux x86_64 **con CUDA** validado en instalación limpia
+      (Ubuntu 24.04 + RTX 5070 Ti: opt-in documentado `GGML_CUDA=ON` +
+      `CMAKE_CUDA_ARCHITECTURES=120` + `CUDA_TOOLKIT_ROOT`, build completo,
+      resolvedor en fuente `local-build`, smoke E2E, parada limpia). Apple
+      Silicon validado en la Mac Studio de desarrollo (onboarding completo +
+      smoke + mediciones), no en instalación limpia dedicada. Pendiente:
+      camino **sin CUDA** (build CPU) en Linux.
 - [x] Recomendaciones de versiones de drivers y motores; distinguir datos
       detectados de supuestos en el Lab y en la salida JSON del recomendador:
       `provenance` (detectado/supuesto) en el esquema v1 y visible en el Lab;
