@@ -4,7 +4,16 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 _CALLER_EXTRA_SET="${SPLASH_EXTRA_ARGS+set}"
 _CALLER_EXTRA_VAL="${SPLASH_EXTRA_ARGS:-}"
-source "$PROJECT_DIR/.env" 2>/dev/null || true
+# Source .env without clobbering variables already set by the caller (same
+# rule as start-server.sh), so port/host overrides survive.
+if [ -f "$PROJECT_DIR/.env" ]; then
+    while IFS='=' read -r key value; do
+        [ -z "$key" ] && continue
+        [[ "$key" == \#* ]] && continue
+        [[ "${!key:+set}" == set ]] && continue
+        export "$key=$value"
+    done < "$PROJECT_DIR/.env"
+fi
 if [ "$_CALLER_EXTRA_SET" = set ]; then
     SPLASH_EXTRA_ARGS="$_CALLER_EXTRA_VAL"
 fi

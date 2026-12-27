@@ -2,7 +2,16 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-source "$PROJECT_DIR/.env" 2>/dev/null || true
+# Source .env without clobbering variables already set by the caller (same
+# rule as start-server.sh), so port/host overrides survive.
+if [ -f "$PROJECT_DIR/.env" ]; then
+    while IFS='=' read -r key value; do
+        [ -z "$key" ] && continue
+        [[ "$key" == \#* ]] && continue
+        [[ "${!key:+set}" == set ]] && continue
+        export "$key=$value"
+    done < "$PROJECT_DIR/.env"
+fi
 
 MODEL_DIR="${MIRAI_MODEL:-}"
 SERVED_MODEL_NAME="${MIRAI_SERVED_MODEL_NAME:-}"
