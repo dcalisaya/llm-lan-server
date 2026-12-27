@@ -1,223 +1,79 @@
-# Propuesta de onboarding — instalación totalmente nueva
+# Onboarding — instalación nueva
 
-- **Estado:** Propuesta; pendiente de aprobación del propietario. Candidata a
-  promoverse a ADR-004.
+- **Estado:** diseño de implementación de [ADR-004 aceptado](adr/004-onboarding-fresh-install.md); código pendiente.
 - **Fecha:** 2026-12-27
-- **Ámbito:** instalación desde cero en una máquina virgen, hasta dejar un
-  servicio de inferencia privado operativo y verificado.
-- **Relación:** reutiliza las decisiones de [ADR-001](adr/001-engine-platform-assistant.md)
-  (resolvedor de motor, plataformas, asistente) y complementa el piloto
-  [P0](ROADMAP.md) y las puertas de aceptación de
-  [ADR-003](adr/003-product-first-operational-compatibility.md).
+- **Ámbito:** desde clone hasta servicio privado verificado por cliente.
 
-## Objetivo
+## Flujo de implementación
 
-Llevar una máquina completamente nueva a un **servicio de inferencia privado
-operativo**, con un único punto de entrada guiado, **idempotente** y
-**seguro**: sin descargas de pesos, sin aceptación de licencias, sin tokens
-guardados y sin exposición LAN implícitas. Cada decisión que requiere control
-de la persona (descargar, aceptar términos, abrir LAN, instalar motores del
-sistema) se presenta y se espera; nada de eso se ejecuta en silencio.
+| Paso | Acción | Reutilización / cambio |
+| --- | --- | --- |
+| 0 | Clonar y revisar código | Manual; sin curl pipe bash |
+| 1 | Preflight sin cambios: OS, arquitectura, recursos, herramientas, motores, inventario y viabilidad | Sonda stdlib compartida; extender hardware.py sin depender del venv |
+| 2 | Si viable o condición resuelta, preparar base | setup.sh --proxy-only; validar flags y plataforma antes de mutar |
+| 3 | Resolver motor y verificar capacidades; ruta macOS/Linux/WSL2 | engine.py; instalación/build solo explícitos, revisión fijada |
+| 4 | Elegir tarea y modelo local compatible; fallback catálogo | assistant.py + recomendador; distinguir estimación de medición |
+| 5 | Descargar solo si usuario lo decide | download-model.sh; licencia, revisión, tamaño, integridad y espacio |
+| 6 | Registrar con backup y escritura atómica | assistant.update_local_registry; sin sobrescritura implícita |
+| 7 | Arrancar backend loopback y verificar alias | assistant.start_and_check_backend |
+| 8 | Arrancar proxy loopback, verificar auth, alias público, JSON/SSE y tarea | consola + smoke; comprobar ownership y no alterar servicio previo |
+| 9 | Entregar URL, modelo, estado, límites y acciones de recuperación | resumen estructurado; solo SERVICE_READY indica éxito completo |
 
-## El viaje propuesto (pasos 0–9)
+## Contrato del instalador
 
-| # | Paso | Quién | Componente reutilizado |
-| --- | --- | --- | --- |
-| 0 | Clonar el repositorio desde GitHub | la persona | `git clone` (paso manual; ver «Entry point») |
-| 1 | **Preflight**: plataforma, RAM, GPU, herramientas, motor existente; nombrar prerequisitos faltantes con comandos exactos | instalador | `detect_environment`, `detect_hardware`, `resolve_engine` |
-| 2 | **Setup base**: venv + requirements + `.env` + `config/models.yaml` | instalador | `setup.sh --proxy-only` |
-| 3 | **Motor**: resolver (env → registro → PATH → build); si no hay, presentar la opción de plataforma y compilar solo como último recurso explícito | instalador | `engine.py` + `setup.sh` |
-| 4 | **Selección de modelo**: recomendar por presupuesto y entradas `role: setup` (texto vs visión); explicar términos Gemma; confirmar | asistente | `assistant.choose_setup_model` + recomendador |
-| 5 | **Descarga explícita**: comandos exactos; la persona descarga con su propia sesión de HF | la persona | `download-model.sh` |
-| 6 | **Registro local**: entrada `role: setup` con backup, idempotente | asistente | `assistant.update_local_registry` |
-| 7 | **Arranque + verificación**: loopback, `/health` y `/v1/models` | asistente | `assistant.start_and_check_backend` |
-| 8 | **Cliente**: endpoint + configuración (loopback por defecto; LAN opcional con host explícito + `LIVETOKENS_API_KEY`) | instalador + docs | `console.py status`, sección LAN de `operations.md` |
-| 9 | **Resumen operativo**: `make smoke`, `make console`, `make lab`; siguiente paso | asistente + docs | `render_summary` |
+`scripts/install.sh` será un orquestador delgado; no duplicar selección ni reglas de hardware. El preflight se ejecuta antes de pip, venv, clone de motor o escritura. Mostrar ruta específica por OS, requisitos faltantes y comandos exactos si conocidos. Ante NOT_VIABLE o CONDITIONAL no resuelto, detener antes de preparar el entorno; permitir diagnóstico sin instalar. Para --proxy-only evaluar solo requisitos de base, no prometer inferencia.
 
-Los pasos 4–9 ya los posee `scripts/assistant.py` (flujo guiado e idempotente).
-El instalador propuesto cubre 0–3 y delega 4–9 en el asistente: **no duplica**
-su lógica segura.
+- `--check`: diagnóstico estrictamente de solo lectura, también sin registro local.
+- `--proxy-only`: preparar base y terminar CONFIGURED; no invocar asistente de modelos.
+- `--yes`: confirmaciones rutinarias solamente; consentimiento explícito separado para acciones sensibles. No pasar --yes al asistente actual hasta separar esas confirmaciones.
+- Flags desconocidos o incompatibles: error antes de cambios.
+- `--vision`: opción de tarea visual a validar; nunca degradar a texto sin informar y pedir decisión.
 
-## El instalador propuesto: `scripts/install.sh`
+### Corrección del boceto anterior
 
-Punto de entrada único tras el clone. Responsabilidades: preflight ligero
-(solo stdlib, antes del venv), setup base, motor con presentación de opciones,
-y traspaso al asistente. Boceto (diseño, aún no implementado):
+La expansión Bash `${ASSUME_YES:+--yes}` activa el argumento tanto con true como con false. El patrón correcto, una vez corregido el contrato del asistente, es:
 
 ```bash
-#!/usr/bin/env bash
-# Fresh-install bootstrap for LLM LAN Server (proposal; ADR-004 candidate).
-# Run inside the cloned repo:
-#   git clone https://github.com/dcalisaya/llm-lan-server.git
-#   cd llm-lan-server && bash scripts/install.sh
-# Idempotent and safe: never downloads weights, accepts licenses, stores
-# tokens, or exposes LAN without an explicit host + LIVETOKENS_API_KEY.
-set -euo pipefail
-
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-cd "$PROJECT_DIR"
-
-CHECK_ONLY=false; PROXY_ONLY=false; ASSUME_YES=false
-for arg in "$@"; do
-  case "$arg" in
-    --check) CHECK_ONLY=true ;;
-    --proxy-only) PROXY_ONLY=true ;;
-    --yes) ASSUME_YES=true ;;
-    *) echo "Unknown option: $arg" >&2; exit 2 ;;
-  esac
-done
-
-# ── Stage 1: lightweight preflight (stdlib only; the venv may not exist yet).
-#    Report; never install system packages automatically.
-echo "==> Preflight"
-echo "Platform: $(uname -s) $(uname -m)"
-for tool in git python3; do
-  command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: $tool is required but missing." >&2; exit 1; }
-done
-command -v cmake >/dev/null 2>&1 || echo "note: cmake missing (only needed to build llama.cpp from source)."
-command -v cargo >/dev/null 2>&1 || echo "note: cargo missing (optional: Rust recommender for the Lab)."
-[ "$CHECK_ONLY" = true ] && { echo "Check-only: stopping before changes."; exit 0; }
-
-# ── Stage 2: base setup (venv, .env, local registry). Idempotent.
-bash scripts/setup.sh --proxy-only
-PY_BIN=".venv/bin/python"
-
-# ── Stage 3: engine. Resolve first; build only as an explicit last resort.
-#    On macOS the fast path is Homebrew; on Linux the default is a CPU build
-#    (CUDA opt-in via .env). The owner controls system-level installs.
-if [ "$PROXY_ONLY" != true ]; then
-  ENGINE_PATH=$("$PY_BIN" src/server/engine.py --fields 2>/dev/null | sed -n '1p')
-  if [ -n "$ENGINE_PATH" ]; then
-    echo "✓ Engine already available: $ENGINE_PATH"
-  else
-    case "$(uname -s)" in
-      Darwin)
-        echo "No engine found. On macOS the fast path is Homebrew:"
-        echo "  brew install llama.cpp"
-        echo "Then re-run this installer, or 'bash scripts/setup.sh --build' to compile."
-        ;;
-      Linux)
-        echo "No engine found. Building llama.cpp (CPU by default; CUDA opt-in via .env)."
-        bash scripts/setup.sh
-        ;;
-      *)
-        echo "Unsupported platform for auto-install; see docs/operations.md (Windows -> WSL2)."
-        ;;
-    esac
-  fi
+ASSISTANT_ARGS=()
+if [ "$ASSUME_YES" = true ]; then
+    ASSISTANT_ARGS+=(--yes)
 fi
-
-# ── Stages 4-9: guided model -> explicit download -> registry -> loopback
-#    start -> /health + /v1/models verification. The assistant owns this safe,
-#    idempotent flow; the installer does not duplicate it.
-echo "==> Guided onboarding (model -> download -> start -> verify)"
-"$PY_BIN" scripts/assistant.py ${ASSUME_YES:+--yes}
-
-echo ""
-echo "✓ Installation finished. Next: make smoke, make console, make lab."
-echo "  Client endpoint and LAN setup: docs/operations.md."
+"$PY_BIN" scripts/assistant.py "${ASSISTANT_ARGS[@]}"
 ```
 
-### Flags
+Este fragmento es ilustrativo, no un instalador listo. No ejecutar setup.sh automáticamente en Linux al faltar motor; presentar ruta CPU o CUDA opt-in y esperar autorización. En macOS reutilizar motor compatible o presentar Homebrew; compilación explícita como último recurso. Ver matriz y estados en ADR-004.
 
-- `--check`: solo preflight/diagnóstico; no cambia nada (como `assistant.py --check`).
-- `--proxy-only`: setup base sin motor (para nodos que ya tienen engine).
-- `--yes`: auto-confirma las confirmaciones del asistente; **nunca** descarga,
-  acepta licencias ni abre LAN (esos pasos siguen requiriendo a la persona).
+## Brechas concretas que deben corregirse
 
-## Entry point: ¿clone manual o one-liner?
+| Prioridad | Hallazgo | Criterio de corrección |
+| --- | --- | --- |
+| P0 | El boceto activa --yes involuntariamente | Pruebas true/false, no TTY y consentimiento denegado |
+| P0 | El asistente devuelve 0 con motor ausente y arranque skipped | Modo completo no retorna éxito sin SERVICE_READY |
+| P0 | Backend sano con proxy ausente o 401 puede dar ok | Separar salud backend y servicio; comprobar proxy, auth, alias público, inferencia JSON/SSE |
+| P0 | Preflight incompleto y setup muta antes de validar flags | Sonda OS/recursos/requisitos antes de cualquier cambio |
+| P0 | Build Linux implícito y proxy-only sigue al asistente | Consentimiento explícito y salida temprana |
+| P0 | update_local_registry puede copiar ejemplo en apply=False si falta registro | Diagnóstico realmente sin escritura; prueba de registro ausente |
+| P0 | Inserción force puede duplicar clave YAML; escritura no atómica | Reemplazo inequívoco, validar valores efectivos, backup único y atomicidad; conflictos bloquean arranque |
+| P0 | --yes actual confirma también lectura de términos; host puede heredarse de .env | Separar consentimiento; loopback efectivo o detener, no sobrescribir configuración |
+| P1 | Selección fija de Gemma y presupuesto basado en RAM total | Priorizar inventario local y recomendador, recursos disponibles y tarea; no anunciar compatibilidad sin evidencia |
+| P1 | setup actual instala pip/dependencias y clona motor sin pin reproducible | Separar instalación de actualización, fijar artefactos/dependencias y preservar entorno estable |
+| P1 | --build no recompila si binario existe | Definir contrato de build explícito, aislado, sin sustituir Stable |
+| P1 | Archivo no vacío no prueba integridad ni capacidad | Verificar artefacto/revisión cuando disponible y probar inferencia real |
 
-- **Recomendado (por defecto):** `git clone` + `bash scripts/install.sh`. El
-  clone manual deja el código revisable antes de ejecutar nada.
-- **Opcional (con tradeoff):** one-liner `curl … | bash` que clona y ejecuta.
-  Cómodo pero ejecuta código remoto sin revisión; si se ofrece, debe fijar
-  revisión (tag/commit) y verificarse. Decisión abierta para el propietario.
+## Pruebas de aceptación
 
-## Qué existe vs qué es nuevo (análisis de brechas)
+- Preflight simulado macOS arm64/x86_64, Linux CPU/NVIDIA, WSL2 y OS desconocido; recursos suficientes/insuficientes/desconocidos, disco y herramientas; verificar ausencia de efectos laterales.
+- Pruebas de flags, consentimiento, registro ausente/corrupto/conflictivo, idempotencia, fallos de instalación y recuperación de estado.
+- Backend saludable con proxy apagado, 401, alias incorrecto, JSON/SSE inválidos, puerto ocupado y procesos ajenos: no SERVICE_READY.
+- Instalación física limpia Apple Silicon y Linux CPU; línea base CUDA existente se conserva, repetir si cambia la ruta. Registrar versión, configuración, tiempo a primer servicio, intervenciones y resultados; simulación no certifica hardware.
+- Piloto real cinco jornadas; actualización Candidate y rollback Stable con prueba de cliente según ADR-003.
+- Las cinco preguntas de ADR-004 D4 son criterios permanentes; registrar evidencia y pendientes en cada hito.
 
-**Ya existe (se reutiliza, no se reimplementa):**
+## Secuencia
 
-- `setup.sh`: venv + requirements + `.env` + registro + resolvedor de motor
-  (con build como último recurso; `--proxy-only`, `--build`).
-- `assistant.py`: flujo guiado e idempotente de los pasos 4–9 (detección,
-  resolución de motor, selección de modelo, descarga explícita, registro con
-  backup, arranque loopback, verificación `/health` + `/v1/models`); modos
-  `--check`/`--json`/`--vision`/`--yes`.
-- `engine.py`: resolvedor compartido (env → registro → PATH → build local).
-- `download-model.sh`: contrato `<repo> <filename> [destination-name]`, sin
-  sobrescribir, verifica archivo no vacío.
-- Recomendador Rust (`--all-profiles`) y `hardware.py` (detección).
-- `operations.md`: guía de operación, LAN y versiones de drivers/motores.
+1. Implementar sonda y contrato de estados/flags; corregir setup y asistente con regresiones.
+2. Implementar orquestador y prueba E2E del proxy; documentar comandos solo cuando existan.
+3. Validar instalaciones limpias y medir fricción; completar piloto.
+4. Validar actualización/rollback y comparación de motores antes de ampliar alcance.
 
-**Nuevo (propuesto):**
-
-- `scripts/install.sh`: entry point de instalación nueva = preflight de
-  prerequisitos del sistema + setup base + presentación de motor + traspaso al
-  asistente. Hoy esos pasos existen pero **desacoplados** (clone manual →
-  `make setup-local` → decidir motor → `assistant.py`); el instalador los
-  orquesta en un flujo solo y añade la guía de prerequisitos del sistema.
-- Documentación del viaje (este documento) y, si se aprueba, ADR-004.
-
-**Brechas reales que el instalador cierra:**
-
-1. No hay un solo comando «de cero a operativo» tras el clone.
-2. Los prerequisitos del sistema (git/python/cmake/cargo/brew) se descubren
-   tarde o por prueba y error; el preflight los nombra con comandos exactos.
-3. La presentación del motor en macOS (brew primero) vs build no está unificada
-   en un entry point.
-
-## Matriz de plataformas (coherente con ADR-001 D2)
-
-| Plataforma | Ruta de motor en la instalación nueva |
-| --- | --- |
-| macOS Apple Silicon | Homebrew primero (`brew install llama.cpp`); build desde código solo como último recurso explícito. |
-| Linux CPU | Build local por defecto (`setup.sh`, `GGML_CUDA=OFF`). |
-| Linux NVIDIA | CUDA opt-in (`GGML_CUDA=ON` + `CMAKE_CUDA_ARCHITECTURES` + toolkit) vía `.env`. |
-| Windows | WSL2 (el instalador corre dentro de Linux); nativo fuera de v1. |
-| RX 580 / Hackintosh | No certificado: el instalador reporta y no promete soporte (política «reportar, no adivinar»). |
-
-## Principios de seguridad (permanentes, ya vigentes)
-
-- Nunca descargar ni borrar pesos sin petición explícita; la descarga y la
-  aceptación de licencias quedan bajo control de la persona (su sesión de HF).
-- No guardar tokens; no versionar `.env`, registros locales, backups ni logs.
-- Loopback por defecto; LAN solo con host explícito + `LIVETOKENS_API_KEY`
-  (el guard de bind lo exige).
-- Reportar hardware/prerequisitos desconocidos en vez de adivinar.
-- Idempotente: re-ejecutar el instalador no duplica registro ni re-descarga.
-- Ante un fallo, conservar el estado anterior y mostrar la acción concreta.
-
-## Verificación y aceptación
-
-- `/health` + `/v1/models` tras el arranque (lo verifica el asistente).
-- `make smoke` E2E (JSON + SSE) como prueba de contrato.
-- **Tiempo a primer servicio**: métrica del piloto (ADR-003 D1); en máquina
-  limpia se mide con este flujo (hoy pendiente: requiere instalación limpia
-  dedicada — ítem v0.3).
-- Recuperación: `stop`/`start` deja el servicio sano (ya verificado en el nodo
-  de desarrollo).
-- Puerta de cierre: las cinco jornadas del piloto P0 + ADR-003 D5.
-
-## Decisiones abiertas para el propietario
-
-1. **Entry point**: ¿`scripts/install.sh` dedicado (propuesto), o documentar
-   `make setup-local && python scripts/assistant.py` como flujo de instalación
-   nueva sin script nuevo?
-2. **One-liner**: ¿ofrecer `curl … | bash` (con revisión fijada) o solo
-   clone-then-run?
-3. **Motor en macOS sin brew**: ¿el instalador compila automáticamente como
-   último recurso, o solo presenta `brew install llama.cpp` y espera?
-4. **Rust/cargo**: ¿incluir el recomendador (build de `recommender/`) en la
-   instalación por defecto, o dejarlo opcional (el Lab avisa sin él)?
-5. **Modelo por defecto del onboarding**: ¿confirmar Gemma 3 1B (texto) como
-   entrada `role: setup` por defecto, con la opción visual 4B+ separada?
-6. **ADR-004**: ¿promover esta propuesta a decisión arquitectónica registrada?
-
-## Siguiente paso (tras aprobación)
-
-1. Implementar `scripts/install.sh` (boceto de arriba) + probarlo en una
-   máquina/VM limpia (cierra el ítem v0.3 «instalación limpia dedicada»).
-2. Enlazar este documento desde `operations.md` y el ROADMAP.
-3. Promover a ADR-004 si el propietario lo desea.
-4. Medir «tiempo a primer servicio» en la instalación limpia (dato del piloto).
+No se han implementado estas tareas por este documento. Los comandos actuales permanecen en [operaciones](operations.md). No introducir nuevos motores, catálogo independiente ni GUI como requisito de onboarding.
