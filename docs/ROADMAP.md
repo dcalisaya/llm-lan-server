@@ -5,6 +5,17 @@ Documento viviente. La [visión de producto](PRODUCT_VISION.md) presenta las hip
 planes de trabajo, no compromisos de fecha: cada hito cierra cuando pasan sus
 criterios de aceptación.
 
+## ADR-004 — Onboarding y aceptación (implementación pendiente)
+
+Decisión aceptada por el propietario: [ADR-004](adr/004-onboarding-fresh-install.md). Ver [diseño corregido](onboarding-fresh-install.md).
+
+- [ ] P0: preflight compartido de solo lectura por OS, arquitectura, recursos y viabilidad antes de cambios; corregir flags y consentimiento de setup/asistente.
+- [ ] P0: estados explícitos, registro seguro, instalador dedicado y verificación real de proxy JSON/SSE hasta SERVICE_READY.
+- [ ] P0: instalación limpia Apple Silicon y Linux CPU, medir tiempo/intervenciones; conservar línea base CUDA y completar piloto de cinco jornadas.
+- [ ] P1: recomendación local-first basada en evidencia y comparación de motores según tarea; actualización Candidate y rollback Stable verificado.
+
+Cada hito referencia las cinco preguntas de ADR-004 D4; ninguna casilla se cierra por aprobar el diseño.
+
 ## Alcance de la edición comunidad
 
 Dentro del alcance:

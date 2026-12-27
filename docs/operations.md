@@ -2,6 +2,8 @@
 
 ## Preparar
 
+La ruta de instalación nueva consciente de OS y viabilidad está definida en [ADR-004](adr/004-onboarding-fresh-install.md) y su [diseño de implementación](onboarding-fresh-install.md). El instalador dedicado aún no existe; los comandos siguientes son los actuales. No confundir preparación del entorno o salud del backend con servicio completo verificado.
+
 Ejecuta `make setup-local` para crear el entorno Python y una copia local de `config/models.yaml.example`. Instala Rust/Cargo para el recomendador. Descarga un archivo concreto del repositorio del modelo con:
 
 ```sh

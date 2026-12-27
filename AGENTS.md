@@ -34,3 +34,8 @@ comments, and docstrings in English; write user guides in Spanish.
   hardware fields rather than guessing.
 - Keep tests and operations local by default. Do not include private hosts,
   IP addresses, credentials, logs, or experiment caches in commits.
+
+## Product acceptance
+
+- Follow accepted [ADR-004](docs/adr/004-onboarding-fresh-install.md): platform-aware, read-only viability preflight before installation changes; no unsupported compatibility promises.
+- Every milestone identifies which of the five product acceptance questions it addresses and records evidence and remaining gaps. Full onboarding success requires verified proxy inference and SERVICE_READY, not merely a healthy backend.
