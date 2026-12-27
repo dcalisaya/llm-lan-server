@@ -15,13 +15,21 @@ Dentro del alcance:
 - llama.cpp como motor base; Splash y mirai/uzu cuando ya estén instalados.
 - Proxy OpenAI-compatible agnóstico al modelo y al motor, loopback por defecto.
 - Recomendador Rust con esquema `hardware.json` versionado (v1).
+- Prioridad propuesta de validación: una GPU discreta con 8, 12, 16, 24 o
+  32 GiB de VRAM nominal; rutas diferenciadas para memoria unificada Apple
+  Silicon y CPU. Los perfiles de memoria del sistema existentes no cambian.
+  La priorización no implica certificación ni soporte comprobado en esos
+  equipos.
 
 Fuera del alcance:
 
 - Windows nativo, motores propios, descarga parcial de capas, multi-GPU,
   distribución de pesos y backends remotos en el onboarding.
-- Motores opcionales (Ollama y similares) hasta que exista el contrato de
-  adaptador (ADR-001 D3).
+- Motores opcionales (Ollama y similares) hasta que se validen conforme al
+  contrato de adaptador y se resuelvan las fricciones de ADR-001 D3.
+- DGX Spark, H100/A100, clusters y escenarios de datacenter como objetivos
+  de validación de la edición comunidad: evaluación separada, sin promesa
+  de soporte ni exclusión artificial por capacidad.
 
 ## Entregado (fundación, v0.1)
 
@@ -126,6 +134,32 @@ visión, asistente simulado sin descargar pesos ni arrancar un motor real) y
       adaptadores, `status.py` la regla de salud del contrato; el Lab no
       consume cargas de backend (solo el resolvedor de motor). La
       normalización de errores del proxy conserva su envoltorio propio.
+
+## Siguiente investigación propuesta — catálogo externo y evidencia operativa
+
+Sujeta a revisión de [ADR-002 (propuesto)](adr/002-external-catalog-interoperability.md).
+No sustituye el cierre de v0.3 ni incorpora dependencias o compatibilidad
+nueva. Priorizar los perfiles de consumo y profesionales personales.
+
+- [ ] Cerrar la línea base v0.3 en el hardware disponible; dejar explícitos
+      los equipos sin acceso para pruebas y las limitaciones de memoria.
+- [ ] Inventariar una muestra de modelos útiles por tarea y tramo de GPU:
+      referencia CanIRun.ai / `runai` y verificación en fuentes originales,
+      procedencia, unidades, licencias y variantes; sin redistribución no
+      aclarada. Mantener los datos locales conservadores como fallback.
+- [ ] Evaluar una importación manual y opt-in de metadatos JSON; definir
+      normalización, integridad, caducidad, manejo de errores y operación
+      offline sin modificar el contrato v1 existente. Decidir si se
+      justifica ampliar cobertura antes de implementar un importador.
+- [ ] Extender la validación con las herramientas de medición existentes:
+      contexto, memoria, latencia, generación, huella reproducible y errores;
+      distinguir referencias/estimaciones de mediciones reales. Comparar
+      utilidad contra los perfiles actuales antes de aceptar nuevas fuentes.
+- [ ] Como hipótesis operativa posterior, estudiar límites, colas y políticas
+      de selección según la evidencia de uso compartido por pequeños
+      equipos; no afirmar concurrencia, adaptación automática ni soporte
+      de otros motores sin pruebas. Un adaptador de `runai` requerirá su
+      propia evaluación bajo ADR-001 D3, no el importador de metadatos.
 
 ## Diferido (sin fecha)
 
