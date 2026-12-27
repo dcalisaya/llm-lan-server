@@ -42,19 +42,61 @@ son `None` cuando no están disponibles, y su nombre aparece en `unavailable`.
 | `splash` | `/v1/models` | `slots`, `model_path`; `context` si el catálogo no lo declara |
 | `mirai` | `/v1/models` | `slots`, `model_path`, `build_info`; `context` si no se declara |
 
-## Ollama (no incluido)
+## Ollama (considerado; implementación pendiente de validación)
 
-Se mantiene fuera hasta resolver las fricciones de ADR-001 D3. Con este
-contrato, un adaptador futuro debe:
+El contrato v1 está definido, por lo que la integración de Ollama puede
+considerarse (ADR-001 D3: «se considerará después de definir el contrato»).
+Ollama no está instalado en las plataformas de referencia; el adaptador se
+implementará como parser puro (sin I/O, como los demás) y se registrará en
+`ADAPTERS` solo después de validarlo contra un daemon real. Hasta entonces
+`get_adapter("ollama")` lanza `KeyError` a propósito, y el onboarding no lo
+ofrece.
 
-1. **Modelo activo:** identificar el modelo cargado (p. ej. vía `/api/ps`) y
-   mapearlo al ID público estable sin alterar el catálogo.
-2. **Sin `/props`:** obtener contexto de otra fuente o declararlo en
-   `unavailable`.
-3. **Ownership:** documentar quién descarga y borra modelos; no fingir que usa
-   `config/models.yaml`.
+### Fricciones de ADR-001 D3 y cómo las resuelve el adaptador
 
-`get_adapter("ollama")` lanza `KeyError` a propósito.
+1. **Modelo activo:** Ollama puede tener varios modelos instalados y cargar
+   uno o varios a la vez. La fuente de verdad de lo cargado es
+   `GET /api/ps` (`{"models": [{"name", "size", "details", "expires_at", …}]}`).
+   El adaptador toma como activo el único modelo cargado; con cero o varios
+   cargados, `active_id = None` y el enrutamiento se niega a adivinar (igual
+   que el smoke E2E). El catálogo público (`/v1/models`) lista instalados, no
+   cargados, por lo que no sirve para seleccionar el activo.
+2. **Sin `/props`:** el contexto se obtiene de `POST /api/show` (clave
+   `model_info` con `<arch>.context_length`, o el blob `parameters` con
+   `num_ctx`/`context_length`); si ninguno está presente, se declara en
+   `unavailable`. Salud: `GET /api/version` (HTTP 200 = daemon vivo).
+3. **Ownership:** Ollama posee su biblioteca de modelos (`ollama pull`/`rm`).
+   El adaptador y el proxy nunca descargan ni borran modelos ni leen
+   `config/models.yaml` para Ollama; la descarga queda bajo control de la
+   persona, igual que con `scripts/download-model.sh`.
+
+### Superficie esperada del adaptador (diseño)
+
+- `parse_health(status, payload)` → HTTP 200 en `/api/version`.
+- `parse_catalog(payload, loaded_payload=None)` → `served_ids` de `/v1/models`
+  (instalados); `active_id` solo cuando `loaded_payload` (`/api/ps`) trae
+  exactamente un modelo. El segundo argumento es opcional: los adaptadores
+  existentes lo ignoran.
+- `parse_runtime(loaded_payload, show_payload)` → `model` desde el nombre en
+  `/api/ps`; `context` desde `/api/show` o `None` + `unavailable`.
+- Errores: `normalize_error` del contrato. La capa OpenAI de Ollama emite
+  forma OpenAI (incluido SSE compatible con el chat streaming), que se
+  conserva intacta; el paso del proxy no cambia.
+
+### Checklist de validación (requiere daemon real)
+
+- [ ] Instalar y arrancar Ollama (`brew install ollama` + `ollama serve`):
+      decisión de la persona; el repositorio no instala motores.
+- [ ] `ollama pull` de un modelo pequeño con sesión propia; confirmar nombres
+      y tamaños reales antes de fijarlos en cualquier registro.
+- [ ] Verificar las formas reales de `/api/ps`, `/api/show`, `/v1/models` y
+      `/api/version` contra el daemon y ajustar el parser a lo observado
+      (parseo defensivo + `unavailable` para lo no expuesto).
+- [ ] Probar con el proxy (ruta `/runtime` y enrutamiento de modelos) y
+      `make smoke`, incluido el fallo claro de `--vision` si el modelo no
+      anuncia visión.
+- [ ] Registrar en `ADAPTERS`, retirar el `KeyError` documentado y decidir si
+      entra en el onboarding (el ADR exige las tres fricciones resueltas).
 
 ## Estado de integración
 
