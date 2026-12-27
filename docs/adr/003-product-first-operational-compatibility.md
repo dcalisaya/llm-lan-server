@@ -105,7 +105,7 @@ v1 ni obliga a implementar un gateway distribuido.
 | Ollama | Aprovechar el adaptador real ya validado en macOS; cerrar decisión de exposición, etiqueta de runtime, arranque y ownership conforme a ADR-001 D3. |
 | [TensorFold](https://github.com/ashhart/TensorFold) | Siguiente motor candidato: probar instalación elegida por el usuario y endpoint local con cliente real. No replicar su CLI, kernels, MCP ni instalador. |
 | [Basalt](https://github.com/jesdga95/basalt) | Experimento Blackwell en la 5070 Ti después de la base útil. Verificar release, CUDA, formato de pack, presupuesto VRAM/RAM y salud real; no extrapolar benchmarks ajenos. |
-| [TensorFold-FITQ (Aktor Lab)](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ) | Receta/fork experimental distinto del upstream TensorFold; fijar el `ENGINE_PIN.json`, modelo, drafter, hashes y condiciones. Preset 16 GiB Blackwell + 32 GiB RAM es candidato, no resultado local. |
+| [TensorFold-FITQ (Aktor Lab)](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ) | Receta/fork experimental distinto del upstream TensorFold; fijar un `ENGINE_PIN.json` (propuesto), modelo, drafter, hashes y condiciones. Preset 16 GiB Blackwell + 32 GiB RAM es candidato, no resultado local. |
 | [FITQ (Morrowmake)](https://github.com/Morrowmake/fitq) | Formato FITQ 2 y cuantizador, no daemon de inferencia. Evaluar metadatos/artefactos compatibles; no desarrollar un cuantizador ni ejecutar conversión/calibración por defecto. |
 
 Referencias revisadas: [TensorFold v1.5.0](https://github.com/ashhart/TensorFold/releases/tag/v1.5.0),

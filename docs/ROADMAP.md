@@ -190,6 +190,53 @@ pruebas acotadas que aporten al piloto.
       verificar que mejora una necesidad real. Si no aporta utilidad,
       corregirlo antes de agregar motores o interfaces.
 
+### Plan de ejecución de P0 (propuesto; pendiente de aprobación del propietario)
+
+Secuencia con dependencias:
+
+1. **Decisiones del propietario** (bloquean el piloto; opciones y
+   recomendación abajo).
+2. **Brechas v0.3 ejecutables ya**: build CPU-only en la RTX 5070 Ti (cierra
+   el ítem «sin CUDA» de instalaciones limpias); instalación limpia Apple
+   dedicada cuando exista equipo libre (no bloquea el piloto).
+3. **Flujo piloto en el nodo estable** (Mac Studio M4 Max #1): ciclo
+   completo asistente → consola → smoke → cliente real, midiendo la fricción
+   frente al flujo anterior.
+4. **Cinco jornadas de piloto** (M1/M5 16 GiB como ensayos de perfiles
+   estrechos en paralelo): diario local en `logs/pilot-journal.md` (ignorada
+   por Git) con tiempo a primer servicio, intervenciones, fallos y utilidad;
+   resumen no sensible al cerrar la puerta.
+5. **Puerta ADR-003 D5**: continuar, corregir o diferir con decisión
+   explícita; P1 sólo tras la puerta.
+
+Asignación de máquinas (detalle en ADR-003 D2): M4 Max #1 desarrollo/estable
+y piloto; M4 Max #2 canario Candidate (P1); M1/M5 perfiles estrechos;
+5070 Ti línea base CUDA (cerrada en `09e49c3`) + build CPU + Basalt (P2);
+RX 580 experimentos futuros no programados (conversión a Linux/Vulkan:
+decisión del propietario).
+
+Decisiones que desbloquean el piloto:
+
+- **D-P0.1 Aplicación/flujo piloto.** Opciones: (a) flujo de desarrollo
+  existente con un cliente OpenAI-compatible (apuntar configuración, sin
+  modificar repos); (b) LiveCMS/LiveCore como cliente vía configuración de
+  endpoint (ADR-003 prohíbe modificar esos repos por este piloto).
+  Recomendación: (a) primero — menos superficie y tarea verificable rápida;
+  (b) después si (a) aporta.
+- **D-P0.2 Primera tarea verificable.** Opciones: extracción JSON con
+  esquema en español sobre datos sintéticos, o tarea de código con prueba de
+  aceptación. Recomendación: extracción JSON (resultado verificable trivial,
+  sin entorno aislado adicional); la tarea de código queda segunda.
+- **D-P0.3 Exposición operativa de Ollama.** Piezas: (i) etiqueta correcta
+  de `/runtime` para backends de solo catálogo (hoy `splash` por el respaldo
+  de `/props`); (ii) `start-ollama-bg.sh` con ownership de su daemon;
+  (iii) opción en el onboarding. Recomendación: (i)+(ii) ahora (adaptador ya
+  validado; cambio acotado, JSON/SSE intactos); (iii) sólo si el piloto
+  demanda un segundo motor (evita ampliar alcance antes de la puerta D5).
+
+Nada de este plan se ejecuta sin aprobación; los ítems P0/P1/P2 siguen
+siendo prioridades, no compromisos.
+
 ### P1 — Compatibilidad verificable y actualización segura
 
 - [ ] Evaluar TensorFold como siguiente motor candidato bajo ADR-001 D3;
@@ -217,8 +264,8 @@ pruebas acotadas que aporten al piloto.
 
 ### P2 — Experimentos acotados y extensión sólo si aportan valor
 
-- [ ] Basalt en RTX 5070 Ti y receta TensorFold-FITQ fijada por
-      `ENGINE_PIN.json`: comparar una carga real con la línea base,
+- [ ] Basalt en RTX 5070 Ti y receta TensorFold-FITQ fijada por un
+      `ENGINE_PIN.json` (propuesto): comparar una carga real con la línea base,
       medir RAM/VRAM/contexto y calidad; distinguir fork/engine upstream.
       FITQ es formato/cuantizador, no otro servidor; no implementar
       conversión masiva. Requisitos documentados/prestaciones de terceros
