@@ -279,6 +279,29 @@ siendo prioridades, no compromisos.
       usar una instalación elegida y modelo compatible; probar contrato,
       salud, ownership, auth, JSON/SSE, recuperación y cliente. Conservar
       llama.cpp como base y verificar Splash/mirai por versión real.
+- [ ] Trackear y evaluar NVIDIA Hyperflare (Flare) como motor candidato
+      Blackwell para la RTX 5070 Ti (SM120), junto a TensorFold/Basalt bajo
+      ADR-001 D3. Servidor de inferencia local first-party de NVIDIA
+      (Apache-2.0; serve desde Rust/Helios sin Python, con build vía
+      PyTorch/Ignition); expone API OpenAI-compatible y amplia:
+      `/v1/chat/completions`, `/v1/completions`, `/v1/responses` (Responses
+      API), `/v1/messages` (Anthropic), `/v1/embeddings`, `/v1/rerank` e
+      imagen/vídeo/audio, con `tools`/`tool_choice`/`response_format`/
+      `reasoning_effort` — cubre de origen las capacidades del piloto (ítem
+      siguiente). Sirve *prepared cores* (pesos + kernels + CUDA graphs
+      compilados, específicos de arquitectura GPU y firmados por publisher),
+      no GGUF: la fricción de ownership/distribución es mayor que la de
+      Ollama. Límites duros: solo Blackwell (SM103/SM120/SM121; no aplica a
+      las Macs del propietario ni a AMD/CPU), cobertura de modelos curada
+      (recetas) y proyecto muy joven de iteración rápida (26 releases en
+      ~2 meses, v0.8.0). Postura del propietario (2026-12-27): trackear
+      activamente y no descartar por joven — “hoy un software puede
+      levantarse en 7 días con agentes frontier; este repositorio es joven
+      pero está avanzado”. Acción: vigilar releases; al estabilizarse,
+      evaluar un adaptador bajo ADR-001 D3 (verificar endpoints de
+      catálogo/salud y resolver ownership de cores) y compararlo contra
+      Basalt/llama.cpp-CUDA con cargas equivalentes en la 5070 Ti. No
+      adoptar aún como dependencia central.
 - [ ] Priorizar los endpoints o capacidades que el piloto necesita:
       Responses API, Anthropic Messages, tools/JSON estructurado,
       visión o Embeddings cuando el motor/modelo lo permita. No inferir
