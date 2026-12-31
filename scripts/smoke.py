@@ -13,7 +13,7 @@ text-only model must fail, never silently pass.
 
 SSE streaming uses a single connection: the HTTP status, headers and the
 ``text/event-stream`` body are read together and validated (HTTP 200, correct
-content-type, at least one chunk, terminated with ``data: [DONE]``).
+content-type, non-blank assistant text, terminated with ``data: [DONE]``).
 
 Degradation mode (--degraded) stops the llama.cpp backend and asserts the public
 API reports a degraded /health and returns HTTP 502 on /chat. Before stopping
@@ -97,55 +97,100 @@ def build_vision_body(model_id, prompt="Describe this image in one word.",
     }
 
 
-def parse_sse(text):
-    """Parse a raw SSE stream into a summary dict.
+def json_chat_status(status, body):
+    """Require a usable text answer without logging response contents."""
+    if status != 200:
+        return f"unexpected status {status} (expected 200)"
+    if not isinstance(body, dict) or body.get("error") is not None:
+        return "invalid JSON chat response or API error"
+    choices = body.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return "missing or invalid chat choices"
+    message = choices[0].get("message")
+    if not isinstance(message, dict) or message.get("role", "assistant") != "assistant":
+        return "invalid assistant message"
+    content = message.get("content")
+    if not isinstance(content, str) or not content.strip():
+        return "missing or empty assistant text"
+    return "ok"
 
-    Returns {"chunks": N, "done": bool, "seen_done": bool, "content": str,
-    "error": str|None}. ``done`` is set by any finish_reason; ``seen_done`` is
-    set only when a literal ``data: [DONE]`` terminator was observed, which the
-    caller requires for a clean pass.
-    """
+
+def _sse_data(text):
+    """Join data fields per SSE event, ignoring comments and keepalives."""
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    fields = []
+    lines = text.split("\n")
+    tail = lines.pop()  # A final unterminated line cannot dispatch an event.
+    for line in lines:
+        if not line:
+            if fields:
+                yield "\n".join(fields)
+                fields.clear()
+            continue
+        field, _, value = line.partition(":")
+        if field == "data":
+            fields.append(value.removeprefix(" "))
+        elif field == "event" and value.strip() == "error":
+            raise ValueError("SSE error event")
+    if fields or tail.partition(":")[0] == "data":
+        raise ValueError("incomplete SSE event")
+
+
+def _chunk_text(payload):
+    """Return the first choice's text and finish flag, allowing usage events."""
+    if not isinstance(payload, dict) or payload.get("error") is not None:
+        raise ValueError("invalid SSE chunk or API error")
+    choices = payload.get("choices")
+    if choices == [] and isinstance(payload.get("usage"), dict):
+        return "", False
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        raise ValueError("invalid SSE choices")
+    choice = choices[0]
+    finish = choice.get("finish_reason")
+    part = choice.get("delta")
+    if part is None:
+        part = choice.get("message")
+    if part is None and finish:
+        part = {}
+    if not isinstance(part, dict) or part.get("role", "assistant") != "assistant":
+        raise ValueError("invalid SSE message")
+    content = part.get("content")
+    if content is not None and not isinstance(content, str):
+        raise ValueError("invalid SSE content")
+    return content or "", bool(finish and finish != "streaming")
+
+
+def parse_sse(text):
+    """Summarize chat events. A finish reason alone never substitutes for [DONE]."""
     chunks = 0
     done = False
     seen_done = False
-    content = ""
+    parts = []
     error = None
-    for block in text.split("\n\n"):
-        block = block.strip()
-        if not block:
-            continue
-        for line in block.splitlines():
-            if not line.startswith("data:"):
-                continue
-            data = line[len("data:"):].strip()
-            if data == "[DONE]":
-                done = True
-                seen_done = True
+    try:
+        for data in _sse_data(text):
+            if seen_done:
+                raise ValueError("unexpected SSE data after [DONE]")
+            if data.strip() == "[DONE]":
+                done = seen_done = True
                 continue
             try:
                 payload = json.loads(data)
-            except json.JSONDecodeError:
-                continue
+            except (ValueError, RecursionError) as exc:
+                raise ValueError("invalid SSE JSON") from exc
+            content, finished = _chunk_text(payload)
             chunks += 1
-            choices = payload.get("choices")
-            if not choices:
-                continue
-            delta = choices[0].get("delta") or {}
-            if delta.get("content"):
-                content += delta["content"]
-            message = choices[0].get("message")
-            if message and message.get("content"):
-                content += message["content"]
-            finish = choices[0].get("finish_reason")
-            if finish and finish != "streaming":
-                done = True
-    if not chunks and not done and not seen_done and "[DONE]" not in text:
+            parts.append(content)
+            done = done or finished
+    except ValueError as exc:
+        error = str(exc)
+    if not chunks and not seen_done and not error:
         error = "no SSE data observed"
     return {
         "chunks": chunks,
         "done": done,
         "seen_done": seen_done,
-        "content": content,
+        "content": "".join(parts),
         "error": error,
     }
 
@@ -298,7 +343,7 @@ def http_post_json(url, payload, timeout=60):
         return None, None
     try:
         return status, json.loads(body)
-    except json.JSONDecodeError:
+    except (ValueError, RecursionError):
         return status, None
 
 
@@ -320,32 +365,31 @@ def http_post_stream(url, payload, timeout=120):
         with urllib.request.urlopen(req, timeout=timeout) as resp:
             status = resp.status
             headers = dict(resp.headers)
-            chunks = [line.decode("utf-8", "replace") for line in resp]
+            text = resp.read().decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return status, headers, ""
     except urllib.error.HTTPError as err:
         return err.code, dict(err.headers), ""
     except urllib.error.URLError:
         return None, {}, ""
-    return status, headers, "".join(chunks)
+    return status, headers, text
 
 
 def sse_stream_status(status, headers, text):
     """Validate a single SSE streaming response.
 
     Returns "ok" when the response is a single HTTP 200 over a
-    text/event-stream connection that emitted at least one valid chunk and was
+    text/event-stream connection that emitted non-blank assistant text and was
     terminated with ``data: [DONE]``. Otherwise returns a human-readable reason
     so the caller can fail the smoke test.
     """
     if status != 200:
         return f"unexpected status {status} (expected 200)"
-    content_type = (
-        headers.get("Content-Type") or headers.get("content-type") or ""
+    content_type = next(
+        (v for k, v in headers.items() if k.lower() == "content-type"), ""
     )
-    if "text/event-stream" not in content_type.lower():
-        return (
-            "missing text/event-stream content-type "
-            f"(got '{content_type}')"
-        )
+    if content_type.partition(";")[0].strip().lower() != "text/event-stream":
+        return "expected text/event-stream content-type"
     parsed = parse_sse(text)
     if parsed.get("error"):
         return parsed["error"]
@@ -353,6 +397,8 @@ def sse_stream_status(status, headers, text):
         return "no valid SSE chunks"
     if not parsed["seen_done"]:
         return "stream did not terminate with data: [DONE]"
+    if not parsed["content"].strip():
+        return "stream returned no assistant text"
     return "ok"
 
 
@@ -433,16 +479,11 @@ def run_happy_path(vision=False):
         status, body = http_post_json(
             f"{V1}/chat/completions", build_chat_body(model_id)
         )
-        ok = (
-            status == 200
-            and body is not None
-            and body.get("choices")
-            and body["choices"][0].get("message", {}).get("content")
-        )
-        if ok:
+        result = json_chat_status(status, body)
+        if result == "ok":
             print("  chat (JSON) ok")
         else:
-            failures.append(f"non-streaming chat returned status={status}")
+            failures.append(f"non-streaming chat failed: {result}")
             print("  FAIL:", failures[-1])
 
         print("Sending streaming chat (SSE)...")
@@ -464,19 +505,11 @@ def run_happy_path(vision=False):
             status, body = http_post_json(
                 f"{V1}/chat/completions", build_vision_body(model_id)
             )
-            ok = (
-                status == 200
-                and body is not None
-                and body.get("choices")
-                and body["choices"][0].get("message", {}).get("content")
-            )
-            if ok:
+            result = json_chat_status(status, body)
+            if result == "ok":
                 print("  chat (vision) ok")
             else:
-                failures.append(
-                    f"vision chat returned status={status}; the active model "
-                    "must be a vision model with a valid mmproj"
-                )
+                failures.append(f"vision chat failed: {result}")
                 print("  FAIL:", failures[-1])
     elif not any("active model" in failure for failure in failures):
         failures.append("no active model id available for chat")
