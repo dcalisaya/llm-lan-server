@@ -192,3 +192,23 @@ def test_gguf_hub_profile_reads_local_metadata(tmp_path):
     assert report["viability"]["estimate"]["kv_gib"] == 4096 * 4096 * 2 / 2**30
     (root / "draft.gguf").write_bytes(data)
     profile(tmp_path, "demo", *args, "--variant", "draft.gguf", ok=False)
+
+
+def test_long_context_targets_separate_declared_and_estimated(tmp_path):
+    safe(tmp_path / "model.safetensors")
+    config = {"model_type": "demo", "max_position_embeddings": 65536, "head_dim": 128,
+              "num_hidden_layers": 8, "num_key_value_heads": 2}
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    args = ("--path", ".", "--engine", "demo", "--task", "coding", "--context")
+    doc = profile(tmp_path, "model", *args, "long")
+    assert "viability" not in doc
+    low, high = doc["viability_targets"]
+    assert low["tokens_per_session"] == 65536 and low["estimate"]["kv_gib"] == 0.5
+    assert high["tokens_per_session"] == 131072 and high["estimate"] is None
+    assert "above_declared_context" in high["blockers"]
+    assert profile(tmp_path, "model", *args, "64K")["viability"]["tokens_per_session"] == 65536
+    config["max_position_embeddings"] = 131072
+    (tmp_path / "config.json").write_text(json.dumps(config))
+    single = profile(tmp_path, "model", *args, "128k")["viability"]
+    assert single["estimate"]["kv_gib"] == 1
+    assert single["memory_scope"] == "resident_selected_weights"

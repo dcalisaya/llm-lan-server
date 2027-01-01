@@ -24,7 +24,7 @@ llm-lan benchmark --profile FILTRO [--path DIR]... [--hf-cache] [--variant ARTEF
                   [--aux all|none|ROL,...] [--ram-aux ROL,...] [--concurrency 1|2|4] [--json]
 Opciones de viabilidad (variante opcional con inventario local)
                   [--engine MOTOR --variant ARTEFACTO --task coding|assistant|agent|automation|voice|vision
-                   [--context TOKENS] [--device ram|cuda]]
+                   [--context TOKENS|64k|128k|long] [--device ram|cuda]]
 llm-lan benchmark --identify [--node NOMBRE] [--json]
 llm-lan benchmark [--quick] [--engine MOTOR] [--build VERSION] [--model MODELO] [--role coding|assistant|agent|automation]
                   [--concurrency 1|2|4] [--repeat 1..20] [--transport sse|json]

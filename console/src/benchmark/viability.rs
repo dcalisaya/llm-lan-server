@@ -9,6 +9,7 @@ pub(super) struct Request {
     task: String,
     device: String,
     pub context: u64,
+    pub long: bool,
 }
 
 impl Request {
@@ -26,11 +27,16 @@ impl Request {
         let variant = take("--variant")?;
         let task = take("--task")?;
         let device = args.remove("--device").unwrap_or_else(|| "ram".into());
-        let context = args
+        let raw = args
             .get("--context")
             .map_or("4096", String::as_str)
-            .parse::<u64>()
-            .map_err(|_| invalid(HELP))?;
+            .to_ascii_lowercase();
+        let long = raw == "long";
+        let context = match raw.as_str() {
+            "long" | "64k" => 65_536,
+            "128k" => 131_072,
+            _ => raw.parse::<u64>().map_err(|_| invalid(HELP))?,
+        };
         if !engine
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
@@ -47,6 +53,7 @@ impl Request {
             task,
             device,
             context,
+            long,
         }))
     }
 
@@ -165,7 +172,7 @@ impl Request {
             ("candidate", "verify_artifact_and_runtime")
         };
         Ok(json!({
-            "schema_version":1,"engine":self.engine,"binary":binary,"binary_detected":detected,
+            "schema_version":1,"memory_scope":"resident_selected_weights","engine":self.engine,"binary":binary,"binary_detected":detected,
             "variant":self.variant,"format":format,"task":self.task,"device":self.device,
             "tokens_per_session":self.context,"sessions":p["assumptions"]["sessions"],
             "memory":memory,"estimate":estimate,"decision":decision,"blockers":blockers,
@@ -230,6 +237,7 @@ mod tests {
             variant: "demo".into(),
             device: device.into(),
             context: 4096,
+            long: false,
         };
         let p = json!({"hardware":{"detected":{"platform":"linux"}},"metadata":{"architecture":"llama","declared_context":8192}});
         let row = json!({"contexts":[{"tokens_per_session":4096,"available_now":"candidate","gpu_resident":"exceeds_budget"}]});

@@ -78,6 +78,12 @@ Los criterios permanentes son las
       pregunta 1. En macOS se leyó contexto GGUF y se estimó KV de Qwen3.
       En Linux se perfilaron FITQ, EXL3 y Strata. Proponer PLE en RAM redujo
       el mínimo estimado de VRAM, con KV y soporte aún sin verificar.
+- [x] Perfil largo para las preguntas 1 y 2. En Linux CUDA se contrastaron
+      64K y 128K para Qwen4 y Muse-Glimmer. Con PLE en RAM, el cálculo de
+      Strata quedó indeterminado por KV desconocida. En Apple Silicon el
+      presupuesto residente de NemoChonk no cubre la ruta de expertos en SSD.
+- [ ] Medir entradas reales cerca de 64K y 128K con salida reservada,
+      recuperación, caché fría y caliente, errores y latencia por tarea.
 - [ ] Contrastar con mediciones la residencia real, los buffers y la caché
       de arquitecturas híbridas antes de recomendar un límite de contexto.
 

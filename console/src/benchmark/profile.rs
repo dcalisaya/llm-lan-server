@@ -509,9 +509,17 @@ fn profile(
         };
         result["inventory"] = b.artifact;
     }
-    if let Some(q) = request {
-        result["viability"] = q.evaluate(&result)?;
-        result["next_step"] = result["viability"]["next_step"].clone();
+    if let Some(mut q) = request {
+        if q.long {
+            let low = q.evaluate(&result)?;
+            q.context = 131_072;
+            let high = q.evaluate(&result)?;
+            result["viability_targets"] = json!([low, high]);
+            result["next_step"] = json!("review_context_targets");
+        } else {
+            result["viability"] = q.evaluate(&result)?;
+            result["next_step"] = result["viability"]["next_step"].clone();
+        }
     }
     Ok(result)
 }
@@ -560,6 +568,12 @@ fn show(v: &Value) {
                 super::num(v["inventory"]["host_budget_gib"].as_f64()),
                 v["inventory"]["host_status"].as_str().unwrap_or("—")
             );
+        }
+    }
+    if let Some(targets) = v["viability_targets"].as_array() {
+        println!("Escenarios con pesos residentes. La lectura parcial desde SSD requiere una medición aparte.");
+        for target in targets {
+            super::viability::show(target);
         }
     }
     if v["viability"].is_object() {

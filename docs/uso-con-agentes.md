@@ -11,6 +11,14 @@ Puedes empezar con este mensaje.
 > probarlo? Trabaja sin conexión, sin instalar, descargar, iniciar ni
 > detener servicios. Detente después del diagnóstico.
 
+Para [trabajo de contexto largo](laboratorio.md), adapta la petición.
+
+> Evalúa por separado 64K y 128K con benchmark --profile y --context long.
+> Revisa las notas locales autorizadas. Distingue capacidad declarada,
+> contexto configurado, entradas reales y respuestas correctas. Identifica
+> la precisión de KV, la lectura desde SSD y las diferencias entre pruebas
+> frías y calientes. No ejecutes inferencia ni compartas registros privados.
+
 ## 1. Decide qué puede ver el agente
 
 - **Agente con terminal en el nodo.** Pídele que ejecute los comandos desde

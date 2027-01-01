@@ -479,7 +479,13 @@ incluye un ejemplo de voz.
   `vision`. Los cuatro roles de texto comparten la estimación de recursos.
   Las modalidades adicionales requieren verificación de protocolo. El perfil
   no predice calidad por rol.
-- `--context` especifica tokens por sesión, 4096 por defecto. Incluye entrada
+- Para [el laboratorio de contexto largo](laboratorio.md), usa `--context long`
+  junto con motor y tarea. El perfil v1 devuelve `viability_targets` en lugar
+  de `viability`, con dos decisiones independientes para 65 536 y 131 072 tokens.
+  Cada una incluye `memory_scope: resident_selected_weights`. El motor podría
+  usar otra distribución. No se realiza inferencia ni se cambia su ventana.
+- `--context` admite también `64k`, `128k` o tokens por sesión. La consulta
+  general conserva 4096 por defecto para compatibilidad. Incluye entrada
   y salida. `--concurrency` admite 1, 2 o 4 sesiones. Si el contexto supera
   el declarado, el perfil bloquea la combinación y deja `estimate` en `null`.
 - `--device ram` (predeterminado) usa la menor cifra entre memoria disponible
