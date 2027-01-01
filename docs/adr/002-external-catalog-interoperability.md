@@ -191,10 +191,9 @@ reproducible) y **desconocido** (no inferir ni inventar). Una variante de
 modelo requiere identificación exacta; máximos de contexto publicados son
 límites declarados, no contexto viable bajo carga.
 
-El siguiente paso no es crear otro catálogo o benchmark runner: reutilizar
-`scripts/measure-memory.py` y `workflows/benchmark/` del repositorio y
+Reutilizar `scripts/measure-memory.py` y `bin/llm-lan benchmark` para
 contrastar sus resultados con las referencias externas. Ya existe evidencia
-RSS en Apple M4 Max del [roadmap v0.3](../ROADMAP.md#v03--validación-y-recomendador);
+RSS en Apple M4 Max del [estado actual](../ROADMAP.md#estado-actual);
 RSS no aísla las asignaciones de Metal. Las pruebas Linux y varias
 configuraciones permanecen pendientes.
 

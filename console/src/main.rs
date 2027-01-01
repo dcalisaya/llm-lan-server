@@ -4,6 +4,7 @@ use ratatui::{
     prelude::*,
     widgets::{Block, BorderType, List, ListItem, ListState, Paragraph, Wrap},
 };
+mod benchmark;
 mod local;
 mod proxy;
 mod services;
@@ -14,7 +15,7 @@ use std::{
     process::Command,
 };
 
-const MENU: [(&str, &str, &str); 9] = [
+const MENU: [(&str, &str, &str); 10] = [
     (
         "start",
         "Iniciar modelo",
@@ -60,6 +61,11 @@ const MENU: [(&str, &str, &str); 9] = [
         "Recomendaciones",
         "Consulta el presupuesto estimado por el recomendador Rust.",
     ),
+    (
+        "benchmark",
+        "Medir por rol",
+        "Prueba el modelo activo, consulta el historial o compara dos ejecuciones locales.",
+    ),
 ];
 
 #[derive(Serialize, Default)]
@@ -103,6 +109,7 @@ impl App {
         }
         match key {
             Esc | Char('q' | '0') => return Some(Next::Quit),
+            Char('b') => self.selected = MENU.len() - 1,
             Char('r') => return Some(Next::Refresh),
             Down | Char('j') => self.selected = (self.selected + 1) % MENU.len(),
             Up | Char('k') => self.selected = (self.selected + MENU.len() - 1) % MENU.len(),
@@ -217,7 +224,7 @@ impl App {
         } else if area.width < 64 {
             " ↑↓  Enter  r Actualizar  q Salir".cyan()
         } else {
-            " ↑↓ o 1–9 Elegir   Enter Abrir   r Actualizar   q Salir".cyan()
+            " ↑↓ o 1–9 o b Elegir   Enter Abrir   r Actualizar   q Salir".cyan()
         };
         f.render_widget(Paragraph::new(help), footer);
     }
@@ -255,6 +262,9 @@ fn main() -> io::Result<()> {
         if (command == "proxy" || command == "__proxy") && args.len() == 0 {
             return proxy::run(command == "__proxy");
         }
+        if command == "benchmark" {
+            return benchmark::run(args.collect());
+        }
         if command == "recommend" {
             return llm_lan_server_recommend::run(args.collect(), false).map_err(io::Error::other);
         }
@@ -284,7 +294,7 @@ fn main() -> io::Result<()> {
             }
         }
         return Err(io::Error::other(
-            "Uso: llm-lan [node|proxy [start|stop|status]|model load|switch|unload|start [modelo]|stop|restart|status|engines|doctor|models|recommend] [--json]",
+            "Uso: llm-lan [benchmark|node|proxy [start|stop|status]|model load|switch|unload|start [modelo]|stop|restart|status|engines|doctor|models|recommend] [--json]",
         ));
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -301,7 +311,11 @@ fn main() -> io::Result<()> {
             Next::Run => {
                 let (action, label, _) = MENU[app.selected];
                 println!("\n── {label} ──");
-                if action == "start" {
+                if action == "benchmark" {
+                    if let Err(e) = benchmark::menu() {
+                        eprintln!("{e}")
+                    }
+                } else if action == "start" {
                     if let Err(e) = services::guided() {
                         eprintln!("{e}")
                     }
@@ -354,7 +368,7 @@ mod tests {
     fn navigation_wraps() {
         let mut app = App::default();
         app.key(KeyCode::Up);
-        assert_eq!(MENU[app.selected].0, "recommend");
+        assert_eq!(MENU[app.selected].0, "benchmark");
         app.key(KeyCode::Down);
         assert_eq!(app.selected, 0);
     }

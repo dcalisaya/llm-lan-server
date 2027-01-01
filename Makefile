@@ -1,4 +1,4 @@
-.PHONY: setup setup-local lab recommend start server server-bg splash-bg mirai-bg ollama-bg models console status logs stop stop-api down api api-bg up test bench clean help smoke smoke-degraded
+.PHONY: setup setup-local lab recommend start server server-bg splash-bg mirai-bg ollama-bg models console status logs stop stop-api down api api-bg up test clean help smoke smoke-degraded
 
 HELP_FMT = \033[36m%-20s\033[0m %s\n
 
@@ -89,9 +89,6 @@ smoke: ## Run E2E smoke tests (services health, /v1/models, chat JSON+SSE)
 
 smoke-degraded: ## Smoke test that stops the backend and verifies degraded handling
 	@if [ -x .venv/bin/python ]; then .venv/bin/python scripts/smoke.py --degraded; else python3 scripts/smoke.py --degraded; fi
-
-bench: ## Run benchmark suite
-	@if [ -x .venv/bin/python ]; then .venv/bin/python -m workflows.benchmark.runner; else python3 -m workflows.benchmark.runner; fi
 
 clean: ## Remove logs and caches
 	rm -rf logs/*.log logs/*.jsonl __pycache__ .pytest_cache

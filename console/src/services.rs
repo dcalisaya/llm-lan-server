@@ -27,6 +27,8 @@ pub struct Plan {
     pub node: Option<String>,
     pub proxy: bool,
     pub ready: bool,
+    #[serde(default)]
+    pub engine_pid: Option<u32>,
     pub host: std::net::IpAddr,
     backend: u16,
     pub api: u16,
@@ -101,6 +103,7 @@ impl Plan {
             node: node()?,
             proxy: false,
             ready: false,
+            engine_pid: None,
             host,
             backend: resolve("LLAMA_PORT", "port", 8080)?,
             api: resolve("API_PORT", "api_port", 8082)?,
@@ -234,6 +237,7 @@ impl Session {
     fn unload(&mut self) {
         self.plan.ready = false;
         self.plan.model = None;
+        self.plan.engine_pid = None;
         self.deadline = None;
         self.sync();
         self.engine = None;
@@ -269,6 +273,7 @@ impl Session {
     fn load(&mut self, name: String) -> io::Result<()> {
         self.plan.check(false)?;
         self.engine = Some(self.plan.launch(Some(&name))?);
+        self.plan.engine_pid = self.engine.as_ref().map(|e| e.0.id());
         self.plan.model = Some(name);
         self.deadline = Some(Instant::now() + Duration::from_secs(120));
         Ok(())

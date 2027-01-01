@@ -25,7 +25,11 @@ Los criterios permanentes son las
   bajo riesgo).
 - Consola Rust supervisada con identidad de nodo y control independiente
   del proxy y del motor; consola clásica de texto como alternativa.
-- 126 tests Python (y subtests) en verde.
+- `bin/llm-lan benchmark --quick` mide cuatro roles por el proxy activo
+  (pregunta 2). `--history` y `--compare` leen informes locales. En la prueba
+  de programación con Muse-Glimmer, b13368 y b13865 completaron 3/3 con
+  1024 tokens de salida en una ronda. Faltan más repeticiones, otros motores
+  y tareas de programación con pruebas aisladas.
 
 **Validado en hardware real**
 

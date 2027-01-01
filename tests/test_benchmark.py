@@ -1,0 +1,140 @@
+"""Black-box benchmark tests. Only the local HTTP fixture receives tasks."""
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import threading
+
+import pytest
+
+
+BINARY = Path(os.getenv("LLM_LAN_BIN", "console/target/debug/llm-lan")).resolve()
+pytestmark = pytest.mark.skipif(not BINARY.is_file(), reason="Build the Rust console first")
+
+
+class FixtureProxy(BaseHTTPRequestHandler):
+    def send_json(self, body, status=200):
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(json.dumps(body).encode())
+
+    def do_GET(self):
+        if self.headers.get("Authorization") != "Bearer test-only":
+            return self.send_json({}, 401)
+        active = "changed" if self.server.mode == "swap" and self.server.count else "served"
+        bodies = {
+            "/health": {"backend": "up"},
+            "/v1/server": {"node": "llm-lan-test", "public_model": "stable", "backend": "up"},
+            "/v1/models": {"data": [{"id": "stable", "backend_model": active}]},
+            "/runtime": {"status": "ok", "model": active, "backend": "test-engine",
+                         "model_path": "/private/fixture", "context": 2048, "slots": 1},
+        }
+        self.send_json(bodies[self.path])
+
+    def do_POST(self):
+        assert self.path == "/v1/chat/completions"
+        assert self.headers.get("Authorization") == "Bearer test-only"
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        assert body["model"] == "stable"
+        self.server.count += 1
+        mode = self.server.mode
+        if mode == "busy":
+            return self.send_json({"error": "busy"}, 429)
+        answer = "def fizzbuzz(n): return []" if mode == "wrong" else "[16,4,4]"
+        model = "unexpected" if mode == "mismatch" else "served"
+        finish = "length" if mode == "truncated" else "stop"
+        if not body["stream"]:
+            return self.send_json({"model": model, "choices": [
+                {"message": {"content": answer}, "finish_reason": finish}
+            ]})
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.end_headers()
+        for delta, reason in [({"reasoning_content": "hidden"}, None),
+                              ({"content": answer}, None), ({}, finish)]:
+            data = {"model": model, "choices": [{"delta": delta, "finish_reason": reason}]}
+            event = ("data: " + json.dumps(data) + "\r\n\r\n").encode()
+            self.wfile.write(event[:8])
+            self.wfile.write(event[8:])
+        self.wfile.write(b'data: {"choices":[],"usage":{"completion_tokens":13}}\n\n')
+        if mode != "incomplete":
+            self.wfile.write(b"data: [DONE]\n\n")
+
+
+@pytest.fixture
+def service(tmp_path):
+    (tmp_path / ".env").write_text("LLM_LAN_NODE=llm-lan-test\nLLM_LAN_API_KEY=test-only\n")
+    with ThreadingHTTPServer(("127.0.0.1", 0), FixtureProxy) as server:
+        server.mode = "ok"
+        server.count = 0
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+
+        def run(*args, ok=True):
+            result = subprocess.run(
+                [BINARY, "benchmark", "--json", *args], cwd=tmp_path,
+                env={"PATH": os.environ["PATH"], "API_PORT": str(server.server_port)},
+                capture_output=True, text=True, timeout=15,
+            )
+            assert (result.returncode == 0) == ok, result.stderr
+            for value in ("test-only", "/private/fixture", "hidden", "fizzbuzz"):
+                assert value not in result.stdout + result.stderr
+            return json.loads(result.stdout) if result.stdout else None
+
+        try:
+            yield server, run
+        finally:
+            server.shutdown()
+            thread.join()
+
+
+def test_history_and_comparison(service):
+    server, run = service
+    args = ("--quick", "--role", "coding", "--concurrency", "2")
+    assert run("--history") == []
+    assert run(*args, "--node", "llm-lan-other", ok=False) is None
+    assert server.count == 0
+    first = run(*args, "--node", "llm-lan-test")
+    assert first["identity"]["model"] == "served"
+    assert first["summary"][0]["passed"] == 2
+    assert first["samples"][0]["first_visible_ms"] is not None
+    assert first["samples"][0]["completion_tokens"] == 13
+    assert first["samples"][0]["decode_tps"] is None
+    regular = run(*args, "--transport", "json")
+    assert regular["samples"][0]["first_visible_ms"] is None
+    assert regular["samples"][0]["completion_tokens"] is None
+    assert run("--compare", ok=False) is None
+    server.mode = "wrong"
+    last = run(*args)
+    assert last["summary"][0]["passed"] == last["summary"][0]["errors"] == 0
+    assert len(run("--history")) == 3
+    assert [r["started_unix_ms"] for r in run("--compare")] == [
+        last["started_unix_ms"], first["started_unix_ms"]]
+
+
+def test_output_budget_separates_reports(service):
+    server, run = service
+    args = ("--quick", "--role", "coding")
+    assert run(*args, "--max-tokens", "2048", ok=False) is None
+    assert server.count == 0
+    assert run(*args)["settings"]["max_tokens"] == 512
+    assert run(*args, "--max-tokens", "1024")["settings"]["max_tokens"] == 1024
+    assert run("--compare", ok=False) is None
+
+
+@pytest.mark.parametrize("mode,error", [
+    ("incomplete", "incomplete_sse"), ("truncated", "truncated"), ("busy", "HTTP 429"),
+    ("swap", None), ("mismatch", None),
+])
+def test_invalid_samples(service, mode, error):
+    server, run = service
+    server.mode = mode
+    report = run("--quick", "--role", "coding", ok=False)
+    if error is None:
+        assert report is None and run("--history") == []
+    else:
+        assert report["summary"][0]["errors"] == 1
+        assert report["samples"][0]["error"] == error
+        assert not report["samples"][0]["passed"]

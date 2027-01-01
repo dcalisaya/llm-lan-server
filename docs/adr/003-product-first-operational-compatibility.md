@@ -23,7 +23,7 @@ cierra la instalación limpia Linux/CUDA en Ubuntu 24.04 (24.04.4 según
 el propietario), RTX 5070 Ti 16 GiB, driver 595, CUDA 13.2, llama.cpp
 1.2.0-dev fd36a77 sm_120: Gemma 3 1B Q4 @4K, HTTP 200, smoke E2E JSON/SSE
 y parada limpia. No certifica otros modelos, drivers, motores o equipos.
-El [roadmap v0.3](../ROADMAP.md#v03--validación-y-recomendador) conserva
+El [estado actual](../ROADMAP.md#estado-actual) conserva
 la evidencia, la ruta CPU y la comparación Metal/CUDA pendientes.
 
 ## D1 — Un producto que se usa, no otra plataforma genérica
@@ -158,9 +158,9 @@ Repetir smoke y prueba del piloto tras rollback.
 ## D5 — Evidencia mínima y criterio de finalización
 
 Reutilizar `scripts/measure-memory.py`, `scripts/smoke.py` y
-`workflows/benchmark/`. El runner actual comprueba presencia de un
-fragmento de texto de código, no su corrección; sus tokens/s incluyen
-tiempo de respuesta total, no son decode puro. Diferenciar smoke,
+`bin/llm-lan benchmark`. La batería v1 valida respuestas estructuradas
+y separa la velocidad informada por el motor del rendimiento extremo a extremo.
+Diferenciar smoke,
 evaluación funcional (esquema JSON o pruebas de código en un entorno
 aislado, limitado y sin red ni secretos; nunca ejecutar respuestas
 arbitrarias en el host) y rendimiento reproducible.
