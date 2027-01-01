@@ -6,6 +6,36 @@ Las casillas se cierran solo con evidencia, no por aprobar un diseño.
 Los criterios permanentes son las
 [cinco preguntas de ADR-004](adr/004-onboarding-fresh-install.md).
 
+## Próximas prioridades
+
+Orden de trabajo para retomar el laboratorio. Los números de pregunta
+corresponden a los criterios de aceptación de ADR-004.
+
+1. **Benchmark por roles y sesiones reales de agentes** (preguntas 2 y 4).
+   Ampliar la batería breve de programación, asistencia, agente y automatización.
+   Empezar por una tarea de mantenimiento de repositorio con herramientas.
+   Medir tiempo hasta completar la tarea, pruebas superadas, regresiones e
+   intervenciones humanas. Usar la refactorización y la revisión documental
+   como casos iniciales de distinta dificultad.
+2. **Registro automático de evidencias de Pi** (preguntas 2 y 4).
+   Guardar localmente modelo, motor, cliente, tokens, reutilización de caché,
+   ocupación de contexto y eventos de compactación. Evaluar si el agente
+   conserva el objetivo y las restricciones después de compactar. Evitar
+   almacenar conversaciones, credenciales o contenido del repositorio.
+3. **Comparación de motores con el mismo modelo** (pregunta 2).
+   Probar dos motores en el mismo equipo con el mismo GGUF, tarea, contexto
+   y concurrencia. Registrar plantilla, política de razonamiento y caché.
+   Comparar calidad, latencia, velocidad y estabilidad. Explicar por qué
+   se descarta cada pareja incompatible y separar ensayos entre plataformas.
+4. **Instalación limpia hasta `SERVICE_READY`** (preguntas 3 y 4).
+   Validar en Apple Silicon y Linux x86_64 solo CPU. Empezar con el diagnóstico
+   de solo lectura y terminar con inferencia verificada por el proxy desde
+   un cliente real. Registrar tiempo e intervenciones necesarias.
+5. **Laboratorio multinodo y futura interfaz web** (preguntas 1, 2 y 4).
+   Consultar desde la CLI el inventario, la viabilidad y los resultados por
+   nodo autorizado de la LAN. Validar la consulta con dos nodos y después
+   ofrecer una vista web opcional que distinga estimaciones de mediciones.
+
 ## Estado actual
 
 **Implementado**
@@ -70,10 +100,6 @@ Los criterios permanentes son las
       sirvió tareas de programación y asistencia en Apple Silicon y Linux CUDA.
       El ensayo histórico con una API externa reveló que compartir pesos
       no asegura que se conozcan las ranuras ni la plantilla efectiva.
-- [ ] Validar dos motores con el mismo GGUF y parámetros reproducibles.
-      Mostrar por qué se descarta cada pareja y registrar la plantilla y
-      la política de razonamiento antes de comparar resultados.
-
 - [x] [Inventario multiformato](operations.md#descubrir-modelos-locales-y-componentes)
       para la pregunta 1. En Linux, Qwen4 se identificó en FITQ, Strata
       (10,70 GiB principales y 21,45 GiB auxiliares) y EXL3 (13 fragmentos,
@@ -112,12 +138,9 @@ Los criterios permanentes son las
 
 **Otros pendientes**
 
-- [ ] Instalación limpia dedicada en Apple Silicon y Linux CPU-only.
 - [ ] Piloto de cinco jornadas con cliente real y evaluación de fricción.
 - [ ] Viabilidad por presupuesto/tarea en el preflight y flags de
       consentimiento del asistente (ver ADR-004).
-- [ ] Comparar motores en el mismo equipo con cargas equivalentes. Separar
-      las comparaciones entre plataformas y documentar diferencias de variante.
 - [ ] Ensayo Candidate → promoción explícita → rollback de Stable.
 - [ ] Catálogo externo opt-in (ADR-002) y nuevos motores
       (TensorFold, Basalt, Hyperflare) solo con demanda y contrato
