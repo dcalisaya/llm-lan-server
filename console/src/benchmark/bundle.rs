@@ -11,6 +11,9 @@ pub(super) struct Bundle {
     pub config: Value,
     pub resident: u64,
     pub host: u64,
+    pub streamed: u64,
+    pub kv_bits: u64,
+    pub limit: Option<f64>,
 }
 fn roles<'a>(
     value: Option<&'a String>,
@@ -34,6 +37,17 @@ fn roles<'a>(
         }
     }
 }
+fn capacity(opts: &mut BTreeMap<String, String>, key: &str) -> io::Result<Option<u64>> {
+    opts.remove(key)
+        .map(|raw| {
+            raw.parse::<u64>()
+                .ok()
+                .filter(|n| *n > 0)
+                .and_then(|n| n.checked_mul(1 << 20))
+                .ok_or_else(|| invalid("Se requieren MiB enteros positivos."))
+        })
+        .transpose()
+}
 impl Bundle {
     pub fn resolve(
         sources: Vec<String>,
@@ -42,6 +56,32 @@ impl Bundle {
     ) -> io::Result<Option<Self>> {
         let aux = opts.remove("--aux");
         let ram = opts.remove("--ram-aux");
+        let experts = capacity(opts, "--expert-memory-mib")?;
+        let embeddings = capacity(opts, "--embedding-cache-mib")?;
+        let limit = opts
+            .remove("--memory-limit-gib")
+            .map(|n| {
+                n.parse::<f64>()
+                    .ok()
+                    .filter(|v| v.is_finite() && *v > 0.)
+                    .ok_or_else(|| invalid(HELP))
+            })
+            .transpose()?;
+        let kv = opts.remove("--kv-type");
+        let kv_bits = match kv.as_deref() {
+            None | Some("fp16") => 16,
+            Some("int8") => 8,
+            Some("int4") => 4,
+            _ => return Err(invalid(HELP)),
+        };
+        let partial = experts.is_some() || embeddings.is_some();
+        if (partial || limit.is_some() || kv.is_some())
+            && (sources.is_empty() || !opts.contains_key("--engine"))
+        {
+            return Err(invalid(
+                "Las hipótesis de memoria requieren inventario local, motor y tarea.",
+            ));
+        }
         if sources.is_empty() {
             if aux.is_some() || ram.is_some() {
                 return Err(invalid(HELP));
@@ -49,6 +89,11 @@ impl Bundle {
             return Ok(None);
         }
         let cuda = opts.get("--device").is_some_and(|s| s == "cuda");
+        if cuda && (partial || limit.is_some()) {
+            return Err(invalid(
+                "El reparto SSD y el límite de proceso se estiman solo con --device ram.",
+            ));
+        }
         if ram.is_some() && !cuda {
             return Err(invalid("--ram-aux requiere --device cuda"));
         }
@@ -101,6 +146,32 @@ impl Bundle {
             }
             p["placement"] = json!(placement);
         }
+        let layout = &config["tensor_layout"];
+        let mut streamed = 0;
+        for (field, cap, key) in [
+            ("expert_bytes", experts, "resident_expert_bytes"),
+            ("embedding_bytes", embeddings, "resident_embedding_bytes"),
+        ] {
+            if let Some(total) = layout[field].as_u64().filter(|n| *n > 0) {
+                let used = cap.unwrap_or(total).min(total);
+                streamed += total - used;
+                artifact[key] = json!(used);
+            } else if cap.is_some() {
+                return Err(invalid("La tabla GGUF no permite separar los tensores solicitados. No se aplicó el descuento de memoria."));
+            }
+        }
+        if streamed > 0 {
+            for part in parts
+                .as_array_mut()
+                .unwrap()
+                .iter_mut()
+                .filter(|p| p["role"] == "weights")
+            {
+                part["placement"] = json!("ram_ssd");
+            }
+        }
+        artifact["tensor_layout"] = layout.clone();
+        artifact["streamed_bytes"] = json!(streamed);
         artifact["components"] = parts;
         artifact["schema_version"] = json!(1);
         artifact["device"] = json!(if cuda { "cuda" } else { "ram" });
@@ -110,6 +181,9 @@ impl Bundle {
             config,
             resident,
             host,
+            streamed,
+            kv_bits,
+            limit,
         }))
     }
 }

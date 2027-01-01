@@ -117,7 +117,64 @@ Cada objeto contiene la evaluación de una ventana. Para una sola usa
 4. Repite con otra concurrencia o contexto. Si `kv_gib` es `null`, dos mínimos
    iguales dejan abierto el coste de ampliar el contexto.
 
-## 4. Documenta el contexto realmente probado
+## 4. Compara residencia completa y lectura desde SSD
+
+En un modelo de mezcla de expertos, el motor puede conservar una parte de
+los expertos en memoria y leer otros bloques bajo demanda. Para estimar el
+ahorro necesitas su tamaño en bytes. El porcentaje de expertos cargados
+puede ser engañoso si las capas usan cuantizaciones diferentes.
+
+### Práctica con NemoChonk y Splash
+
+Usa un GGUF con tabla de tensores reconocible y su borrador en el directorio
+`draft/`. Estos ejemplos de Bash y Zsh mantienen constantes la ventana, la
+concurrencia y el presupuesto. Solo cambian la residencia y la precisión KV.
+
+```sh
+perfil=(bin/llm-lan benchmark --profile nemochonk --path /ruta/modelos
+        --engine splash --task coding --context long --device ram
+        --concurrency 1 --memory-limit-gib 28 --json)
+
+"${perfil[@]}" --kv-type int8
+for tipo in fp16 int8 int4; do
+  "${perfil[@]}" --kv-type "$tipo" --expert-memory-mib 11686 --embedding-cache-mib 7
+done
+```
+
+El caso de referencia corresponde a un GGUF de 24,92 GiB y un borrador de
+1,04 GiB. La tabla de tensores permite separar 22 224 MiB de expertos y
+432 MiB de tabla de tokens. El ejemplo conserva 11 686 MiB de expertos y
+7 MiB de caché de filas. Usa valores de residencia observados cuando estén
+disponibles. Las opciones de la consola expresan hipótesis y no se envían
+al motor.
+
+| Distribución | KV de atención a 128K | Proceso a 64K | Proceso a 128K |
+| --- | ---: | ---: | ---: |
+| Completa, INT8 | 0,50 GiB | 28,21–31,21 GiB | 28,46–31,46 GiB |
+| Parcial, FP16 | 1,00 GiB | 17,76–20,76 GiB | 18,26–21,26 GiB |
+| Parcial, INT8 | 0,50 GiB | 17,51–20,51 GiB | 17,76–20,76 GiB |
+| Parcial, INT4 | 0,25 GiB | 17,38–20,38 GiB | 17,51–20,51 GiB |
+
+Son **estimaciones** para una sesión. En este archivo ocho capas declaran
+cabezas KV. A 128K, pasar de FP16 a INT8 ahorra unos 0,50 GiB de datos KV.
+La distribución parcial reduce los pesos residentes en 10,71 GiB.
+Las escalas de cuantización, estados recurrentes, índices, búferes y la
+caché del sistema pueden variar. La fila INT4 sirve para explorar sensibilidad
+y requiere confirmar soporte del motor.
+
+Compara `estimate.process_limit` con `estimate.available_now` en cada
+ventana. La primera cifra de referencia es un límite propuesto para el
+proceso. La segunda evaluación refleja la memoria disponible durante la
+consulta. Si el límite admite la configuración pero la memoria libre es
+insuficiente, espera otra oportunidad para medirla.
+
+Para validar el cálculo registra el pico de memoria en la misma ejecución
+que la entrada larga. Mide tiempo hasta el primer token visible, velocidad
+de generación y actividad de disco. Una respuesta correcta cerca de 128K
+acredita esa solicitud. Por sí sola no permite calcular el error de la
+estimación del pico de memoria.
+
+## 5. Documenta el contexto realmente probado
 
 Distingue el máximo declarado por la arquitectura, la ventana configurada,
 la ventana efectiva que informa el motor y la mayor entrada procesada con
@@ -127,12 +184,10 @@ Repite con caché fría y caliente. Un acierto aislado demuestra ese caso.
 Para recomendar uso diario, registra también errores y latencia en varias
 rondas con herramientas y una tarea de recuperación verificable.
 
-Si el motor lee expertos desde SSD, conserva esa prueba como configuración
-distinta. El perfil actual calcula residencia de los pesos seleccionados.
-Un bloqueo de ese escenario deja abierta la variante con lectura desde disco.
-La batería breve por rol tampoco genera por sí sola entradas de 64K o 128K.
+Conserva los resultados de lectura desde SSD separados de los de residencia
+completa. La batería breve por rol tampoco genera por sí sola entradas de 64K o 128K.
 
-## 5. Registra la decisión
+## 6. Registra la decisión
 
 Conserva los informes en un directorio privado junto con la revisión del
 programa. Para compartir el resultado, usa una ficha sin rutas locales,

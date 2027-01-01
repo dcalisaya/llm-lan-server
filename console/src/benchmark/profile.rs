@@ -226,6 +226,9 @@ fn kv_bytes(cfg: &Value) -> Option<u64> {
 
 struct Budget {
     requested: Option<u64>,
+    kv_bits: u64,
+    streamed: u64,
+    limit: Option<f64>,
     ram: Option<f64>,
     available: Option<f64>,
     gpu: Option<f64>,
@@ -247,10 +250,11 @@ impl Budget {
     fn scenario(&self, name: &str, bytes: u64, aux: Option<u64>) -> Value {
         let weights = bytes as f64 / GIB;
         let aux_gib = aux.map(|n| n as f64 / GIB);
-        let base = weights + aux_gib.unwrap_or_default();
+        let resident = (bytes - self.streamed) as f64 / GIB;
+        let base = resident + aux_gib.unwrap_or_default();
         let usable = self.ram.zip(self.reserve).map(|(r, s)| r - s);
         let current = self.available.zip(usable).map(|(a, b)| a.min(b));
-        // FP16 keys and values for full attention only. Hybrid recurrent state,
+        // Scale the FP16 payload for full attention only. Hybrid recurrent state,
         // workspaces and media buffers are not described by the KV slope.
         let contexts: Vec<_> = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144]
             .into_iter()
@@ -261,21 +265,22 @@ impl Budget {
             .map(|n| {
                 let kv = self
                     .kv
-                    .map(|b| b as f64 * n as f64 * self.sessions as f64 / GIB);
+                    .map(|b| b as f64 * self.kv_bits as f64 / 16. * n as f64 * self.sessions as f64 / GIB);
                 let low = base + kv.unwrap_or_default() + 2.;
                 let high = kv.filter(|_| aux.is_some()).map(|k| base + k + 5.);
                 json!({
                     "tokens_per_session": n, "kv_gib": kv,
                     "process_low_gib": low, "process_high_gib": high,
+                    "process_limit":classify(self.limit,low,high),
                     "ram": classify(usable,low,high),
                     "available_now": classify(current,low,high),
-                    "gpu_resident": classify(self.gpu.map(|v| v-1.5),low,high)
+                    "gpu_resident": if self.streamed>0 {"unknown"}else{classify(self.gpu.map(|v| v-1.5),low,high)}
                 })
             })
             .collect();
         json!({
             "artifact":name,"weight_bytes":bytes,"weights_gib":weights,
-            "auxiliary_gib":aux_gib,"contexts":contexts
+            "resident_weights_gib":resident,"streamed_gib":self.streamed as f64/GIB,"auxiliary_gib":aux_gib,"contexts":contexts
         })
     }
 }
@@ -390,7 +395,10 @@ fn profile(
         available,
         gpu: hw.gpu_free_gib,
         reserve,
-        kv: kv_bytes(cfg),
+        kv: positive(&cfg["kv_payload_fp16"]).or_else(|| kv_bytes(cfg)),
+        kv_bits: bundle.as_ref().map_or(16, |b| b.kv_bits),
+        streamed: bundle.as_ref().map_or(0, |b| b.streamed),
+        limit: bundle.as_ref().and_then(|b| b.limit),
         sessions,
         declared: positive(&cfg["max_position_embeddings"]),
     };
@@ -469,7 +477,9 @@ fn profile(
         "assumptions":{
             "sessions":sessions,"system_reserve_gib":reserve,"runtime_range_gib":[2,5],
             "device_reserve_gib":1.5,"attention_kv_fp16_bytes_per_token":budget.kv,
-            "limitations":["resident_weights","linear_state_and_multimodal_buffers_unverified",
+            "kv_bits":budget.kv_bits,"process_limit_gib":budget.limit,
+            "attention_layers":cfg["attention_layers"],
+            "limitations":[if budget.streamed>0 {"ssd_streaming_assumed"}else{"resident_weights"},"kv_payload_only","linear_state_and_multimodal_buffers_unverified",
                            "no_ram_vram_pooling","declared_context_not_tested"]
         },
         "scenarios":variants,
@@ -507,6 +517,9 @@ fn profile(
         } else {
             json!("config.json")
         };
+        if let Some(limit) = budget.limit {
+            b.artifact["device_budget_gib"] = json!(available_ram.map(|ram| ram.min(limit)));
+        }
         result["inventory"] = b.artifact;
     }
     if let Some(mut q) = request {
@@ -535,9 +548,12 @@ fn show(v: &Value) {
         super::num(v["hardware"]["available_gib"].as_f64())
     );
     println!(
-        "Pesos residentes + auxiliares + KV FP16 + 2–5 GiB de runtime. Reserva del sistema {} GiB.",
-        v["assumptions"]["system_reserve_gib"]
+        "Pesos residentes + auxiliares + KV de {} bits + 2–5 GiB de ejecución. Reserva del sistema {} GiB.",
+        v["assumptions"]["kv_bits"],v["assumptions"]["system_reserve_gib"]
     );
+    if let Some(limit) = v["assumptions"]["process_limit_gib"].as_f64() {
+        println!("Límite de proceso propuesto · {limit:.2} GiB");
+    }
     if let Some(parts) = v["inventory"]["components"].as_array() {
         println!(
             "Arquitectura {} · contexto declarado {} · presupuesto {} GiB en {}",
@@ -571,7 +587,7 @@ fn show(v: &Value) {
         }
     }
     if let Some(targets) = v["viability_targets"].as_array() {
-        println!("Escenarios con pesos residentes. La lectura parcial desde SSD requiere una medición aparte.");
+        println!("Escenarios estimados. Verifica la residencia real y la caché KV en el motor.");
         for target in targets {
             super::viability::show(target);
         }
@@ -586,9 +602,16 @@ fn show(v: &Value) {
             row["weights_gib"].as_f64().unwrap(),
             super::num(row["auxiliary_gib"].as_f64())
         );
+        if row["streamed_gib"].as_f64().is_some_and(|v| v > 0.) {
+            println!(
+                "Hipótesis · {:.2} GiB de pesos residentes · {:.2} GiB desde SSD",
+                row["resident_weights_gib"].as_f64().unwrap(),
+                row["streamed_gib"].as_f64().unwrap()
+            );
+        }
         println!(
-            "{:>8} {:>14} {:>14} {:>14} {:>14}",
-            "Contexto", "Proceso GiB", "RAM total", "Ahora", "GPU libre"
+            "{:>8} {:>14} {:>14} {:>14} {:>14} {:>14} {:>14}",
+            "Contexto", "KV GiB", "Proceso GiB", "RAM total", "Ahora", "GPU libre", "Límite"
         );
         for c in row["contexts"].as_array().into_iter().flatten() {
             let label = |k: &str| match c[k].as_str() {
@@ -598,8 +621,12 @@ fn show(v: &Value) {
                 _ => "—",
             };
             println!(
-                "{:>8} {:>14} {:>14} {:>14} {:>14}",
+                "{:>8} {:>14} {:>14} {:>14} {:>14} {:>14} {:>14}",
                 c["tokens_per_session"].to_string(),
+                c["kv_gib"]
+                    .as_f64()
+                    .map(|v| format!("{v:.3}"))
+                    .unwrap_or_else(|| "—".into()),
                 format!(
                     "{}–{}",
                     super::num(c["process_low_gib"].as_f64()),
@@ -607,7 +634,8 @@ fn show(v: &Value) {
                 ),
                 label("ram"),
                 label("available_now"),
-                label("gpu_resident")
+                label("gpu_resident"),
+                label("process_limit")
             );
         }
     }
@@ -674,7 +702,16 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
             "--hf-cache" => sources.push(arg),
             "--lessons" => lessons = Some(value()?),
             "--concurrency" => sessions = value()?.parse().map_err(|_| invalid(HELP))?,
-            "--aux" | "--ram-aux" | "--engine" | "--variant" | "--task" | "--context"
+            "--expert-memory-mib"
+            | "--embedding-cache-mib"
+            | "--memory-limit-gib"
+            | "--kv-type"
+            | "--aux"
+            | "--ram-aux"
+            | "--engine"
+            | "--variant"
+            | "--task"
+            | "--context"
             | "--device" => {
                 let v = value()?;
                 if v.starts_with("--") || options.insert(arg, v).is_some() {

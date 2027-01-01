@@ -94,6 +94,13 @@ impl Request {
     ) -> io::Result<Value> {
         let mut blockers = vec![];
         let mut checks = vec![];
+        let streaming = row["streamed_gib"].as_f64().is_some_and(|n| n > 0.);
+        if streaming {
+            checks.push("ssd_streaming_unverified");
+        }
+        if p["assumptions"]["kv_bits"].as_u64().is_some_and(|n| n < 16) {
+            checks.push("kv_precision_unverified");
+        }
         if p["inventory"].is_object() {
             checks.push("placement_unverified");
             match p["inventory"]["host_status"].as_str() {
@@ -158,6 +165,11 @@ impl Request {
             "available_now"
         };
         let memory = estimate.and_then(|c| c[key].as_str()).unwrap_or("unknown");
+        match estimate.and_then(|c| c["process_limit"].as_str()) {
+            Some("exceeds_budget") => blockers.push("process_limit_exceeded"),
+            Some("tight") => checks.push("process_limit_tight"),
+            _ => {}
+        }
         match memory {
             "exceeds_budget" => blockers.push("resident_budget_exceeded"),
             "tight" => checks.push("memory_tight"),
@@ -172,7 +184,7 @@ impl Request {
             ("candidate", "verify_artifact_and_runtime")
         };
         Ok(json!({
-            "schema_version":1,"memory_scope":"resident_selected_weights","engine":self.engine,"binary":binary,"binary_detected":detected,
+            "schema_version":1,"memory_scope":if streaming{"partial_ssd"}else{"resident_selected_weights"},"engine":self.engine,"binary":binary,"binary_detected":detected,
             "variant":self.variant,"format":format,"task":self.task,"device":self.device,
             "tokens_per_session":self.context,"sessions":p["assumptions"]["sessions"],
             "memory":memory,"estimate":estimate,"decision":decision,"blockers":blockers,
@@ -201,6 +213,13 @@ pub(super) fn show(v: &Value) {
         println!(
             "  - {}",
             match code.as_str().unwrap() {
+                "ssd_streaming_unverified" =>
+                    "Comprueba la lectura desde SSD, los búferes y la latencia.",
+                "kv_precision_unverified" =>
+                    "Verifica la precisión KV y el coste de escalas y alineación.",
+                "process_limit_exceeded" =>
+                    "El mínimo estimado supera el límite de proceso propuesto.",
+                "process_limit_tight" => "El intervalo estimado cruza el límite del proceso.",
                 "placement_unverified" =>
                     "Verifica la selección y ubicación de los componentes con el motor.",
                 "host_budget_exceeded" =>

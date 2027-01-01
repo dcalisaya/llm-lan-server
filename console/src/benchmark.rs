@@ -22,6 +22,8 @@ const HELP: &str = "llm-lan benchmark --list [--json]
 llm-lan benchmark --profile MODELO_O_URL [--online] [--lessons ARCHIVO] [--concurrency 1|2|4] [--json]
 llm-lan benchmark --profile FILTRO [--path DIR]... [--hf-cache] [--variant ARTEFACTO]
                   [--aux all|none|ROL,...] [--ram-aux ROL,...] [--concurrency 1|2|4] [--json]
+                  [--expert-memory-mib N] [--embedding-cache-mib N] [--memory-limit-gib N]
+                  [--kv-type fp16|int8|int4]
 Opciones de viabilidad (variante opcional con inventario local)
                   [--engine MOTOR --variant ARTEFACTO --task coding|assistant|agent|automation|voice|vision
                    [--context TOKENS|64k|128k|long] [--device ram|cuda]]

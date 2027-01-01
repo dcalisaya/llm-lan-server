@@ -425,7 +425,7 @@ tienen su propia metodología. Comprueba las fuentes antes de compararlas.
 
 En `scenarios`, cada fila estima el proceso residente en GiB para un contexto
 por sesión. Suma pesos, auxiliares conocidos, 2–5 GiB de margen de ejecución
-como hipótesis y KV FP16 de atención completa. Separa reserva del sistema y
+como hipótesis y KV de atención completa (FP16 por defecto). Separa reserva del sistema y
 VRAM. Los estados recurrentes y buffers de audio y vídeo requieren validación.
 `candidate` indica margen estimado, `tight` un intervalo que cruza el presupuesto,
 `exceeds_budget` que incluso el escenario bajo lo supera y `unknown` datos
@@ -451,18 +451,43 @@ Con `--engine` y `--task` obtienes también una decisión de viabilidad.
 - `--ram-aux ple` requiere `--device cuda`. Los roles indicados deben estar
   seleccionados. La consola los presupuesta por separado en RAM.
 - El objeto opcional `inventory` v1 conserva los tamaños en disco. Cada
-  componente añade `placement` con valor `ram`, `cuda` o `excluded`.
+  componente añade `placement` con valor `ram`, `ram_ssd`, `cuda` o `excluded`.
   `scenarios[].auxiliary_gib` solo cuenta auxiliares en el dispositivo principal.
   `host_auxiliary_gib`, `host_budget_gib` y `host_status` describen la RAM
   adicional. `device_budget_gib` es el presupuesto disponible para el dispositivo
   elegido. En un reparto mixto usa `gpu_resident` y `host_status` por separado.
 - `metadata.local_source` identifica `config.json` o `gguf_header`. El lector
   acotado de GGUF v2/v3 extrae arquitectura y contexto cuando están presentes.
-  Solo estima KV en disposiciones de atención uniforme reconocidas. Los
+  Estima KV en disposiciones uniformes reconocidas y en NemoChonk cuando
+  se declaran las cabezas KV de cada capa. Los
   campos desconocidos quedan en `null`.
 - `placement_unverified` recuerda que el inventario describe archivos y la
   colocación es una hipótesis. `host_budget_exceeded` impide aprobar una
   distribución cuyos auxiliares exceden la RAM disponible.
+
+### Residencia parcial y caché KV
+
+Estas opciones de `benchmark --profile` requieren inventario local, motor y
+tarea. Consulta la [práctica de SSD](laboratorio.md#4-compara-residencia-completa-y-lectura-desde-ssd)
+para reproducir un caso completo.
+
+- `--kv-type fp16|int8|int4` ajusta los bits de datos por elemento KV.
+  `assumptions.kv_bits` determina la proporción respecto de la referencia
+  FP16. Si falta la geometría de atención, `kv_gib` sigue en `null`.
+- `--expert-memory-mib` y `--embedding-cache-mib` acotan cada componente
+  residente en MiB enteros positivos con `--device ram`. Si omites uno,
+  su componente se mantiene residente. El lector exige una tabla GGUF
+  interpretable y calcula intervalos entre offsets incluyendo alineación.
+  Los expertos compartidos y el resto de los pesos se conservan en memoria.
+- `inventory.tensor_layout` informa los bytes de expertos, tabla de tokens y
+  resto del archivo. `resident_expert_bytes` y `resident_embedding_bytes`
+  informan la parte residente. `streamed_bytes` estima los bytes excluidos
+  de la residencia permanente, sin predecir el tráfico real de disco.
+  `scenarios[].weights_gib` conserva el tamaño original y
+  `resident_weights_gib` identifica la parte usada para el cálculo.
+- `--memory-limit-gib` propone un límite adicional en GiB para el proceso
+  en RAM. `process_limit` clasifica el intervalo contra ese límite y
+  `available_now` contra el presupuesto local. Se comprueban por separado.
 
 ### Viabilidad de una configuración
 
@@ -482,7 +507,8 @@ incluye un ejemplo de voz.
 - Para [el laboratorio de contexto largo](laboratorio.md), usa `--context long`
   junto con motor y tarea. El perfil v1 devuelve `viability_targets` en lugar
   de `viability`, con dos decisiones independientes para 65 536 y 131 072 tokens.
-  Cada una incluye `memory_scope: resident_selected_weights`. El motor podría
+  `memory_scope` identifica la hipótesis de residencia mediante
+  `resident_selected_weights` o `partial_ssd`. El motor podría
   usar otra distribución. No se realiza inferencia ni se cambia su ventana.
 - `--context` admite también `64k`, `128k` o tokens por sesión. La consulta
   general conserva 4096 por defecto para compatibilidad. Incluye entrada

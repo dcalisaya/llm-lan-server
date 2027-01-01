@@ -19,6 +19,14 @@ Para [trabajo de contexto largo](laboratorio.md), adapta la petición.
 > la precisión de KV, la lectura desde SSD y las diferencias entre pruebas
 > frías y calientes. No ejecutes inferencia ni compartas registros privados.
 
+Si el modelo usa [expertos desde SSD](laboratorio.md#4-compara-residencia-completa-y-lectura-desde-ssd),
+añade esta indicación.
+
+> Compara residencia completa y parcial con la misma precisión KV. Usa los
+> MiB de expertos residentes observados en el motor. Si solo conoces el
+> límite configurado, identifícalo como hipótesis. Separa memoria libre,
+> límite del proceso y pico medido. Indica si falta alguno de esos datos.
+
 ## 1. Decide qué puede ver el agente
 
 - **Agente con terminal en el nodo.** Pídele que ejecute los comandos desde

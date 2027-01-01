@@ -212,3 +212,56 @@ def test_long_context_targets_separate_declared_and_estimated(tmp_path):
     single = profile(tmp_path, "model", *args, "128k")["viability"]
     assert single["estimate"]["kv_gib"] == 1
     assert single["memory_scope"] == "resident_selected_weights"
+
+
+def hybrid_gguf(path, duplicate_offset=False):
+    def text(value):
+        return struct.pack("<Q", len(value)) + value.encode()
+
+    fields = {"context_length": 131072, "block_count": 4, "expert_count": 8,
+              "attention.key_length": 256, "attention.value_length": 256}
+    data = b"GGUF" + struct.pack("<IQQ", 3, 3, len(fields) + 2)
+    data += text("general.architecture") + struct.pack("<I", 8) + text("nemochonk")
+    for key, value in fields.items():
+        data += text("nemochonk." + key) + struct.pack("<II", 4, value)
+    data += text("nemochonk.attention.head_count_kv") + struct.pack("<IIQ4i", 9, 5, 4, 0, 1, 0, 1)
+    for name, offset in [("blk.2.ffn_down_exps.weight", 3), ("token_embd.weight", 0),
+                         ("blk.2.ffn_down_shexp.weight", 0 if duplicate_offset else 2)]:
+        data += text(name) + struct.pack("<IQIQ", 1, 8, 0, offset << 20)
+    with path.open("wb") as f:
+        f.write(data)
+        f.truncate((len(data) + 31) // 32 * 32 + (7 << 20))
+
+
+def test_hybrid_residency_kv_and_process_cap(tmp_path):
+    hybrid_gguf(tmp_path / "hybrid.gguf")
+    args = ("--path", ".", "--engine", "splash", "--task", "coding", "--context", "long")
+    full = profile(tmp_path, "hybrid", *args)
+    assert full["inventory"]["tensor_layout"]["expert_bytes"] == 4 << 20
+    assert full["inventory"]["tensor_layout"]["embedding_bytes"] == 2 << 20
+    assert full["assumptions"]["attention_layers"] == 2
+    assert full["viability_targets"][1]["estimate"]["kv_gib"] == 0.25
+    split = profile(tmp_path, "hybrid", *args, "--expert-memory-mib", "1",
+                    "--embedding-cache-mib", "1", "--kv-type", "int8", "--memory-limit-gib", "1")
+    assert split["inventory"]["streamed_bytes"] == 4 << 20
+    assert split["inventory"]["weight_bytes"] == full["inventory"]["weight_bytes"]
+    row = split["scenarios"][0]
+    assert row["resident_weights_gib"] + row["streamed_gib"] == row["weights_gib"]
+    low, high = split["viability_targets"]
+    assert low["estimate"]["kv_gib"] == 0.0625
+    assert high["estimate"]["kv_gib"] == 0.125
+    assert high["memory_scope"] == "partial_ssd"
+    assert "process_limit_exceeded" in high["blockers"]
+    assert "ssd_streaming_unverified" in high["checks"]
+    assert "kv_precision_unverified" in high["checks"]
+    q4 = profile(tmp_path, "hybrid", *args, "--kv-type", "int4", "--concurrency", "2")
+    assert q4["viability_targets"][1]["estimate"]["kv_gib"] == 0.125
+
+
+def test_streaming_requires_known_tensor_layout(tmp_path):
+    hybrid_gguf(tmp_path / "hybrid.gguf", duplicate_offset=True)
+    args = ("--path", ".", "--engine", "splash", "--task", "coding")
+    for options in [("--expert-memory-mib", "1"), ("--embedding-cache-mib", "1"),
+                    ("--memory-limit-gib", "NaN"), ("--expert-memory-mib", "0"),
+                    ("--kv-type", "auto"), ("--memory-limit-gib", "12", "--device", "cuda")]:
+        profile(tmp_path, "hybrid", *args, *options, ok=False)

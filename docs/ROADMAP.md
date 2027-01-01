@@ -84,6 +84,11 @@ Los criterios permanentes son las
       presupuesto residente de NemoChonk no cubre la ruta de expertos en SSD.
 - [ ] Medir entradas reales cerca de 64K y 128K con salida reservada,
       recuperación, caché fría y caliente, errores y latencia por tarea.
+- [x] Primera estimación de [residencia parcial y KV](operations.md#residencia-parcial-y-caché-kv)
+      para la pregunta 1. En NemoChonk la tabla de tensores reproduce los
+      22 224 MiB de expertos observados. Se contrastaron escenarios de 64K
+      y 128K sin ejecutar inferencia. Falta medir el pico total en la misma
+      configuración y el coste de las lecturas desde SSD.
 - [ ] Contrastar con mediciones la residencia real, los buffers y la caché
       de arquitecturas híbridas antes de recomendar un límite de contexto.
 
