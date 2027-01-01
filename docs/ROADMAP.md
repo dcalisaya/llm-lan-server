@@ -82,8 +82,12 @@ Los criterios permanentes son las
       64K y 128K para Qwen4 y Muse-Glimmer. Con PLE en RAM, el cálculo de
       Strata quedó indeterminado por KV desconocida. En Apple Silicon el
       presupuesto residente de NemoChonk no cubre la ruta de expertos en SSD.
-- [ ] Medir entradas reales cerca de 64K y 128K con salida reservada,
-      recuperación, caché fría y caliente, errores y latencia por tarea.
+- [x] [Recuperación a 64K y 128K](laboratorio.md#5-mide-recuperación-y-reutilización-de-contexto)
+      para las preguntas 1 y 2. Muse-Glimmer en Linux CUDA obtuvo 5/5 por
+      ventana en una ronda con entradas máximas de 63 288 y 127 520 tokens.
+      La repetición reutilizó todos los tokens salvo uno en ambos casos.
+- [ ] Verificar arranque en frío, estabilidad en sesiones con herramientas,
+      otros motores y lectura de expertos desde SSD en Apple Silicon.
 - [x] Primera estimación de [residencia parcial y KV](operations.md#residencia-parcial-y-caché-kv)
       para la pregunta 1. En NemoChonk la tabla de tensores reproduce los
       22 224 MiB de expertos observados. Se contrastaron escenarios de 64K

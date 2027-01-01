@@ -565,3 +565,37 @@ Los informes sin ranuras conocidas quedan
 fuera de esta comparación. `--compare` conserva la comparación general por
 carga. Revisa cuantización, plantilla, caché y actividad ajena antes de
 atribuir diferencias a un motor. El mismo ID puede designar pesos distintos.
+
+### Medición de contexto largo
+
+`benchmark --long-context 64k|128k` requiere el proxy activo. El [laboratorio](laboratorio.md#5-mide-recuperación-y-reutilización-de-contexto)
+describe la carga. Si el motor declara varias ranuras o falta contexto
+suficiente, la consola rechaza la ejecución antes de generar texto. Usa
+concurrencia 1, SSE y una ronda por defecto. Puedes cambiar `--repeat` y
+`--max-tokens`. Es incompatible con `--quick` y `--role`.
+
+El informe v1 añade `settings.long_context` en tokens y el rol `retrieval`.
+El historial distingue ventanas y presupuestos de salida. El resumen agrega
+las fases. Usa `samples` para contrastarlas por `round` y `task`. La consola
+no guarda texto generado, instrucciones ni respuestas esperadas en el informe.
+
+- `prompt_tokens` y `cached_prompt_tokens` proceden del uso informado por el
+  motor. La calibración JSON usa un token de salida por petición y se excluye
+  de las métricas. Las fases SSE solicitan `stream_options.include_usage`.
+- `first_visible_ms` mide hasta el primer contenido visible, incluido el
+  tiempo previo que el modelo dedique a razonar. `elapsed_ms` cubre la
+  petición completa. El cliente permite hasta 900 segundos por petición larga.
+  Un timeout del servidor o del proxy puede interrumpirla antes.
+- `read_bytes` es la diferencia por petición del contador del proceso en
+  Linux (`/proc/PID/io`) o macOS (`proc_pid_rusage`). La carga inicial queda
+  fuera. Cero es compatible con datos servidos desde la caché del sistema.
+  El contador no identifica el dispositivo físico ni mide ancho de banda.
+- `memory.peak_rss_mib` y `peak_gpu_mib` son máximos observados durante la
+  batería. Se muestrea aproximadamente cada medio segundo y al finalizar
+  cada petición. GPU corresponde a NVIDIA en Linux. Sin PID supervisado no
+  hay atribución de memoria ni lecturas. Los valores ausentes son desconocidos.
+- `missing_usage`, `context_out_of_range` e `invalid_cache_count` invalidan
+  la muestra y detienen la prueba con un informe parcial. También se detiene
+  ante errores de transporte o truncamiento. Si cambia la identidad, se
+  descarta el informe. Una respuesta JSON incorrecta cuenta como fallo de
+  exactitud y permite continuar con la siguiente fase.

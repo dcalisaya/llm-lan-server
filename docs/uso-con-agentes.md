@@ -177,6 +177,18 @@ código generado. Otros roles disponibles son `assistant`, `automation` y
 de repetir. Si faltan dos informes compatibles, conserva la primera ronda
 como referencia.
 
+### Si autorizas una prueba de contexto largo
+
+> Comprueba la identidad y la ventana efectiva con --identify. Si el modelo
+> acordado admite 64K, ejecuta una ronda de --long-context 64k con 1024 tokens
+> de salida. Fija nodo, motor, compilación y modelo en la orden. Compara la
+> entrada inicial con la repetida y muestra los cinco resultados, los tokens
+> usados y el pico de memoria observado. Detente si falta cobertura. No
+> cambies servicios ni pases a 128K en esta ejecución.
+
+La [práctica del laboratorio](laboratorio.md#5-mide-recuperación-y-reutilización-de-contexto)
+explica cómo interpretar las siete solicitudes de una ronda.
+
 ## 5. Pide una decisión por rol
 
 > Resume aciertos sobre el total, truncamientos, errores, tiempo hasta el

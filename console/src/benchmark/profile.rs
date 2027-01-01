@@ -746,6 +746,7 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
                 "{}",
                 json!({
                     "schema_version":1,"suite_version":tasks::VERSION,"usage":HELP,
+                    "long_context":{"windows":[65536,131072],"calibration_requests":2,"phases":["fresh","replay","middle","end","recall"],"transport":"sse","min_input_fraction":0.95,"default_rounds":1},
                     "tasks":inventory,"grading":"exact_json","executes_model_code":false,
                     "history_dir":super::DIR,"external_access":"only_with_--online",
                     "read_only":["--profile","--list","--history","--compare"],

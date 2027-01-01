@@ -1,6 +1,7 @@
 //! Versioned local benchmark of a running OpenAI-compatible proxy.
 mod bundle;
 mod client;
+mod long;
 mod profile;
 mod tasks;
 mod viability;
@@ -28,11 +29,14 @@ Opciones de viabilidad (variante opcional con inventario local)
                   [--engine MOTOR --variant ARTEFACTO --task coding|assistant|agent|automation|voice|vision
                    [--context TOKENS|64k|128k|long] [--device ram|cuda]]
 llm-lan benchmark --identify [--node NOMBRE] [--json]
+llm-lan benchmark --long-context 64k|128k [--repeat 1..20] [--max-tokens N] [--json]
+                  [--node NOMBRE] [--engine MOTOR] [--build VERSION] [--model MODELO]
 llm-lan benchmark [--quick] [--engine MOTOR] [--build VERSION] [--model MODELO] [--role coding|assistant|agent|automation]
                   [--concurrency 1|2|4] [--repeat 1..20] [--transport sse|json]
                   [--max-tokens 1..8192] [--node NOMBRE] [--json]
 llm-lan benchmark --history | --compare | --compare-engines [--json]
 Por defecto se permiten 512 tokens de salida por solicitud.
+Contexto largo envía 2 calibraciones JSON y 5 solicitudes SSE por ronda. Una ronda por defecto.
 La prueba completa ejecuta 3 tareas por rol y 5 rondas. La rápida usa una tarea por rol y una ronda. Solo consulta el proxy activo.";
 
 fn default_tokens() -> u32 {
@@ -42,6 +46,8 @@ fn default_tokens() -> u32 {
 #[derive(Serialize, Deserialize, PartialEq)]
 struct Settings {
     suite_version: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    long_context: Option<u64>,
     role: Option<String>,
     quick: bool,
     concurrency: usize,
@@ -84,6 +90,7 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
         model: None,
         settings: Settings {
             suite_version: VERSION,
+            long_context: None,
             role: None,
             quick: false,
             concurrency: 1,
@@ -115,6 +122,13 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
                 s.role = Some(role)
             }
             "--quick" => s.quick = true,
+            "--long-context" if s.long_context.is_none() => {
+                s.long_context = Some(match value()?.to_ascii_lowercase().as_str() {
+                    "64k" => 65536,
+                    "128k" => 131072,
+                    _ => return Err(invalid(HELP)),
+                })
+            }
             "--node" if options.node.is_none() => options.node = Some(value()?),
             "--engine" if options.engine.is_none() => options.engine = Some(value()?),
             "--build" if options.build.is_none() => options.build = Some(value()?),
@@ -155,7 +169,13 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
             _ => return Err(invalid(HELP)),
         }
     }
-    if s.quick && !explicit_repeat {
+    if s.long_context.is_some() {
+        if s.quick || s.role.is_some() || s.concurrency != 1 || s.transport != "sse" {
+            return Err(invalid(HELP));
+        }
+        s.role = Some("retrieval".into());
+    }
+    if (s.quick || s.long_context.is_some()) && !explicit_repeat {
         s.repeat = 1
     }
     if options.identify && workload
@@ -232,6 +252,7 @@ fn median(values: impl Iterator<Item = f64>) -> Option<f64> {
 fn summarize(samples: &[Sample]) -> Vec<Summary> {
     ROLES
         .into_iter()
+        .chain(["retrieval"])
         .filter_map(|role| {
             let rows: Vec<_> = samples.iter().filter(|r| r.role == role).collect();
             if rows.is_empty() {
@@ -282,7 +303,9 @@ impl Report {
         );
         println!(
             "{} · {} · rondas {} · concurrencia {} · límite {} tokens",
-            if self.settings.quick {
+            if self.settings.long_context.is_some() {
+                "Recuperación en contexto largo"
+            } else if self.settings.quick {
                 "Rápida"
             } else {
                 "Completa"
@@ -322,6 +345,23 @@ impl Report {
             num(self.memory.peak_rss_mib),
             num(self.memory.peak_gpu_mib.map(|v| v as f64))
         );
+        if let Some(window) = self.settings.long_context {
+            println!("Ventana {window} · fase · entrada · caché · primer texto ms · total ms · lectura MiB · exactitud");
+            for s in &self.samples {
+                let count = |n: Option<u64>| n.map(|v| v.to_string()).unwrap_or_else(|| "—".into());
+                println!(
+                    "{} · {} · {} · {} · {} · {} · {} · {}",
+                    s.round,
+                    s.task,
+                    count(s.prompt_tokens),
+                    count(s.cached_prompt_tokens),
+                    num(s.first_visible_ms),
+                    num(Some(s.elapsed_ms)),
+                    num(s.read_bytes.map(|b| b as f64 / 1048576.)),
+                    if s.passed { "sí" } else { "no" }
+                );
+            }
+        }
         let mut errors = std::collections::BTreeMap::new();
         for reason in self.samples.iter().filter_map(|r| r.error.as_ref()) {
             *errors.entry(reason).or_insert(0) += 1;
@@ -508,6 +548,11 @@ async fn measure(opts: Options) -> io::Result<()> {
     if id.context.is_some_and(|ctx| u64::from(s.max_tokens) >= ctx) {
         return Err(invalid("El límite de salida debe dejar espacio para la entrada en el contexto del motor. Ajusta --max-tokens."));
     }
+    let blocks = if let Some(target) = s.long_context {
+        Some(long::calibrate(&proxy, &id, target, s.max_tokens).await?)
+    } else {
+        None
+    };
     let mut seen = std::collections::HashSet::new();
     let tasks: Vec<_> = tasks::suite()
         .into_iter()
@@ -541,8 +586,9 @@ async fn measure(opts: Options) -> io::Result<()> {
     let mut memory = Memory::default();
     let start = Instant::now();
     let mut wall_ms = 0.;
-    for round in 1..=s.repeat {
-        for task in &tasks {
+    'rounds: for round in 1..=s.repeat {
+        let retrieval = blocks.map(|n| long::suite(started_unix_ms + round as u128, n));
+        for task in retrieval.as_ref().unwrap_or(&tasks) {
             if !opts.json {
                 eprintln!(
                     "Ronda {round}/{} · {} · {} × {}",
@@ -554,6 +600,11 @@ async fn measure(opts: Options) -> io::Result<()> {
                     "Cambió el modelo o el motor. Se descarta la medición.",
                 ));
             }
+            let read_start = if blocks.is_some() {
+                proxy.pid.and_then(long::reads)
+            } else {
+                None
+            };
             let mut jobs = JoinSet::new();
             let batch = Instant::now();
             let max_tokens = s.max_tokens;
@@ -587,6 +638,15 @@ async fn measure(opts: Options) -> io::Result<()> {
             wall_ms += batch.elapsed().as_secs_f64() * 1000.;
             if let Some(pid) = proxy.pid {
                 memory.sample(pid)
+            }
+            if let Some(target) = s.long_context {
+                let sample = samples.last_mut().unwrap();
+                sample.read_bytes = read_start
+                    .and_then(|before| proxy.pid.and_then(long::reads)?.checked_sub(before));
+                long::validate(sample, target, s.max_tokens);
+                if sample.error.is_some() && sample.error.as_deref() != Some("model_mismatch") {
+                    break 'rounds;
+                }
             }
             if samples
                 .iter()

@@ -174,7 +174,74 @@ de generación y actividad de disco. Una respuesta correcta cerca de 128K
 acredita esa solicitud. Por sí sola no permite calcular el error de la
 estimación del pico de memoria.
 
-## 5. Documenta el contexto realmente probado
+## 5. Mide recuperación y reutilización de contexto
+
+**Esta etapa genera carga real.** Usa un motor identificado por el proxy
+con una sola ranura y la ventana requerida. Elige una ventana por ejecución.
+`--profile ... --context long` estima dos escenarios sin inferencia.
+`--long-context` mide una ventana sin reiniciar el servidor ni cambiar su
+configuración.
+
+```sh
+bin/llm-lan benchmark --identify --json
+```
+
+Comprueba nodo, motor, compilación, modelo y contexto. Sustituye los valores
+del ejemplo por los de esa consulta. Empieza con 64K. Antes de pasar a 128K
+confirma de nuevo la ventana efectiva y la memoria disponible.
+
+```sh
+bin/llm-lan benchmark --long-context 64k --max-tokens 1024 \
+  --node llm-lan-ejemplo --engine llama.cpp --build compilacion --model modelo-interno
+```
+
+La prueba usa dos solicitudes JSON breves para estimar la longitud de un
+bloque de texto con el tokenizador activo. Después envía cinco solicitudes
+SSE por ronda, una cada vez. La primera entrada contiene tres códigos de
+estación cerca del 10 %, 50 % y 90 % de un archivo sintético repetitivo.
+
+| Fase | Qué pregunta | Qué observar |
+| --- | --- | --- |
+| `fresh` | Código inicial | Entrada nueva y coste de procesamiento |
+| `replay` | La misma petición exacta | Tokens reutilizados y tiempo hasta el primer texto |
+| `middle` | Código central | Recuperación tras añadir un turno |
+| `end` | Código final | Recuperación hacia el final del archivo |
+| `recall` | Tres códigos en orden inverso | Seguimiento de instrucciones con historial |
+
+El historial incluye respuestas de referencia para aislar los fallos de
+cada fase. El último turno puede recuperar códigos del diálogo reciente.
+Esta prueba controla el crecimiento de la conversación. Falta evaluar
+sesiones autónomas con herramientas, distracciones reales y errores acumulados.
+
+La entrada apunta al 98 % de la ventana útil. Se restan primero los tokens
+reservados para la salida. Con 64K y 1024 de salida quedan 64 512 tokens
+útiles. La prueba acepta de 61 287 a 64 512 tokens de entrada informados por
+el motor. Un acierto sin cobertura comprobada no cuenta. Una entrada repetida
+puede tener poca reutilización y una nueva puede compartir la plantilla.
+Consulta los contadores antes de clasificar la caché como fría o caliente.
+
+Para comprobar estabilidad repite el comando con `--repeat 3`. Son 17
+solicitudes en total, incluidas las dos de calibración. Compara las fases
+por separado entre rondas. Consulta el [contrato de medición](operations.md#medición-de-contexto-largo)
+para interpretar contadores ausentes y errores.
+
+### Ejemplo de una ronda en Linux con CUDA
+
+Muse-Glimmer 1.5 30B IQ3_XXS con llama.cpp, KV q8_0 y una sola secuencia
+obtuvo 5/5 en cada ventana. Se reservaron 1024 tokens para la salida.
+Los tiempos miden la espera hasta el primer texto visible.
+
+| Ventana | Entrada inicial | Primera petición | Repetición idéntica | Pico de GPU muestreado |
+| --- | ---: | ---: | ---: | ---: |
+| 64K | 63 200 | 37,95 s | 3,80 s | 10 658 MiB |
+| 128K | 127 432 | 83,70 s | 4,79 s | 11 196 MiB |
+
+La primera petición ya reutilizó 157 tokens en ambas ventanas. La repetición
+reutilizó todos salvo uno. Esta ronda ilustra cuánto cambia la espera al
+repetir un prefijo. Queda por medir el arranque en frío y la variación
+entre sesiones.
+
+### Cómo leer la evidencia
 
 Distingue el máximo declarado por la arquitectura, la ventana configurada,
 la ventana efectiva que informa el motor y la mayor entrada procesada con

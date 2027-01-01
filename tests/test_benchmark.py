@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import threading
@@ -26,14 +27,15 @@ class FixtureProxy(BaseHTTPRequestHandler):
         active = "changed" if self.server.mode == "swap" and self.server.count else "served"
         engine = getattr(self.server, "engine", "test-engine")
         build = "b2" if self.server.mode == "build_swap" and self.server.count else "b1"
-        info = {"schema_version": 1, "engine": engine, "build": build, "context": 2048, "slots": 1}
+        context = getattr(self.server, "context", 2048)
+        info = {"schema_version": 1, "engine": engine, "build": build, "context": context, "slots": 1}
         bodies = {
             "/health": {"backend": "up"},
             "/v1/server": {"backend_local": self.server.mode != "remote", "node": "llm-lan-test", "public_model": "stable", "backend": "up"},
             "/v1/models": {"data": [{"id": "stable", "backend_model": active, "llm_lan": info}]},
             "/runtime": {"status": "ok", "model": active, "backend": engine,
                          "identity_source": "catalog_v1", "build_info": build,
-                         "model_path": "/private/fixture", "context": 2048, "slots": 1},
+                         "model_path": "/private/fixture", "context": context, "slots": 1},
         }
         if self.server.mode == "ambiguous":
             bodies["/runtime"]["identity_source"] = "unverified"
@@ -55,6 +57,28 @@ class FixtureProxy(BaseHTTPRequestHandler):
         if mode == "missing_model":
             model = None
         finish = "length" if mode == "truncated" else "stop"
+        usage = {"completion_tokens": 13, "prompt_tokens": 111,
+                 "prompt_tokens_details": {"cached_tokens": 22}}
+        if hasattr(self.server, "context"):
+            messages = body["messages"]
+            prompt = messages[1]["content"]
+            tokens = prompt.count("The city archive") * 35 + 120 + len(messages) * 12
+            if not body["stream"]:
+                assert body["max_tokens"] == 1
+                return self.send_json({"model": model, "usage": {"prompt_tokens": tokens}})
+            assert body["stream_options"]["include_usage"]
+            self.server.inputs.append(messages)
+            codes = re.findall(r"code is ([0-9]+)", prompt)
+            assert len(codes) == 3
+            index = len(messages) // 2 - 1
+            answer = json.dumps([codes[index]] if index < 3 else codes[::-1])
+            usage["prompt_tokens"] = tokens
+            if len(self.server.inputs) > 1:
+                usage["prompt_tokens_details"]["cached_tokens"] = tokens - 100
+            if mode == "underfilled":
+                usage["prompt_tokens"] = 1024
+            if mode == "no_usage":
+                usage = {}
         if not body["stream"]:
             return self.send_json({"model": model, "choices": [
                 {"message": {"content": answer}, "finish_reason": finish}
@@ -68,7 +92,7 @@ class FixtureProxy(BaseHTTPRequestHandler):
             event = ("data: " + json.dumps(data) + "\r\n\r\n").encode()
             self.wfile.write(event[:8])
             self.wfile.write(event[8:])
-        self.wfile.write(b'data: {"choices":[],"usage":{"completion_tokens":13,"prompt_tokens":111,"prompt_tokens_details":{"cached_tokens":22}}}\n\n')
+        self.wfile.write(("data: " + json.dumps({"choices": [], "usage": usage}) + "\n\n").encode())
         if mode != "incomplete":
             self.wfile.write(b"data: [DONE]\n\n")
 
@@ -262,3 +286,43 @@ def test_external_api_history_is_readable_but_not_ranked(service, tmp_path):
     assert run("--compare", ok=False) is None
     assert run("--compare-engines", ok=False) is None
     assert len(run("--profile", "served")["local_reports"]) == 1
+
+
+@pytest.mark.parametrize("window", [64, 128])
+def test_long_context_replay_and_controlled_history(service, window):
+    server, run = service
+    server.context = window * 1024
+    server.inputs = []
+    report = run("--long-context", f"{window}k", "--max-tokens", "1024")
+    assert server.count == 7
+    assert report["settings"]["long_context"] == server.context
+    assert report["summary"][0]["passed"] == 5
+    assert [len(m) for m in server.inputs] == [2, 2, 4, 6, 8]
+    assert server.inputs[0] == server.inputs[1]
+    assert all(m[1] == server.inputs[0][1] for m in server.inputs)
+    rows = report["samples"]
+    assert [r["task"] for r in rows] == ["fresh", "replay", "middle", "end", "recall"]
+    assert all(.95 <= r["prompt_tokens"] / (server.context - 1024) <= 1 for r in rows)
+    assert rows[1]["cached_prompt_tokens"] > rows[0]["cached_prompt_tokens"]
+    assert "Station ALPHA" not in json.dumps(run("--history"))
+    assert run("--compare", ok=False) is None
+
+
+@pytest.mark.parametrize("mode,reason", [("underfilled", "context_out_of_range"),
+                                          ("no_usage", "missing_usage")])
+def test_long_context_requires_observed_coverage(service, mode, reason):
+    server, run = service
+    server.context = 65536
+    server.inputs = []
+    server.mode = mode
+    report = run("--long-context", "64k", ok=False)
+    assert report["samples"][0]["error"] == reason
+    assert server.count == 3 and report["summary"][0]["passed"] == 0
+
+
+def test_long_context_rejects_unsupported_load_before_sending(service):
+    server, run = service
+    for extra in [(), ("--role", "coding"), ("--quick",), ("--concurrency", "2"),
+                  ("--transport", "json"), ("--long-context", "128k")]:
+        assert run("--long-context", "64k", *extra, ok=False) is None
+    assert server.count == 0

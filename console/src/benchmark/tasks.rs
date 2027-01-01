@@ -8,8 +8,9 @@ pub const VERSION: u32 = 1;
 pub struct Task {
     pub role: &'static str,
     pub id: &'static str,
-    pub prompt: &'static str,
-    expected: Value,
+    pub prompt: String,
+    pub turns: Vec<Value>,
+    pub expected: Value,
 }
 impl Task {
     pub fn accepts(&self, answer: &str) -> bool {
@@ -19,11 +20,12 @@ impl Task {
 
 pub fn suite() -> Vec<Task> {
     let mut tasks = Vec::new();
-    let mut add = |role, id, prompt, expected| {
+    let mut add = |role, id, prompt: &str, expected| {
         tasks.push(Task {
             role,
             id,
-            prompt,
+            prompt: prompt.to_owned(),
+            turns: vec![],
             expected,
         })
     };

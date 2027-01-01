@@ -216,6 +216,43 @@ impl Proxy {
             slots: runtime["slots"].as_u64().filter(|v| *v > 0),
         })
     }
+    fn body(id: &Identity, task: &Task, stream: bool, max_tokens: u32) -> Value {
+        let mut messages = vec![
+            json!({"role":"system","content":"Return only the requested JSON value, without Markdown or explanation."}),
+            json!({"role":"user","content":task.prompt}),
+        ];
+        messages.extend_from_slice(&task.turns);
+        let mut body = json!({"model":id.public_model,"messages":messages,"max_tokens":max_tokens,"temperature":0,"stream":stream});
+        if task.role == "retrieval" && stream {
+            body["stream_options"] = json!({"include_usage":true});
+        }
+        body
+    }
+    pub async fn count_probe(&self, id: &Identity, task: &Task) -> io::Result<u64> {
+        let err = || {
+            io::Error::other(
+                "La calibración necesita modelo y usage.prompt_tokens en la respuesta JSON.",
+            )
+        };
+        let response = self
+            .client
+            .post(format!("{}/v1/chat/completions", self.base))
+            .json(&Self::body(id, task, false, 1))
+            .send()
+            .await
+            .map_err(|_| err())?;
+        if !response.status().is_success() {
+            return Err(err());
+        }
+        let v: Value = response.json().await.map_err(|_| err())?;
+        if v["model"] != id.model && v["model"] != id.public_model {
+            return Err(err());
+        }
+        v["usage"]["prompt_tokens"]
+            .as_u64()
+            .filter(|n| *n > 0)
+            .ok_or_else(err)
+    }
     pub async fn measure(
         &self,
         id: &Identity,
@@ -224,23 +261,24 @@ impl Proxy {
         max_tokens: u32,
         round: usize,
     ) -> Sample {
-        let body = json!({
-            "model": id.public_model,
-            "messages": [
-                {"role":"system","content":"Return only the requested JSON value, without Markdown or explanation."},
-                {"role":"user","content":task.prompt}
-            ],
-            "max_tokens": max_tokens,
-            "temperature": 0,
-            "stream": stream
-        });
+        let body = Self::body(id, task, stream, max_tokens);
         let mut output = Answer::default();
         let start = Instant::now();
-        let result = self.receive(id, body, &mut output, start, stream).await;
+        let result = self
+            .receive(
+                id,
+                body,
+                &mut output,
+                start,
+                stream,
+                task.role == "retrieval",
+            )
+            .await;
         let elapsed_ms = start.elapsed().as_secs_f64() * 1000.;
         let error = result.err();
         Sample {
             round,
+            read_bytes: None,
             task: task.id.into(),
             role: task.role.into(),
             passed: error.is_none() && task.accepts(&output.text),
@@ -261,11 +299,13 @@ impl Proxy {
         out: &mut Answer,
         start: Instant,
         stream: bool,
+        long: bool,
     ) -> Result<(), String> {
         let mut r = self
             .client
             .post(format!("{}/v1/chat/completions", self.base))
             .json(&body)
+            .timeout(Duration::from_secs(if long { 900 } else { 120 }))
             .send()
             .await
             .map_err(network)?;
@@ -335,6 +375,8 @@ impl Proxy {
 pub struct Sample {
     #[serde(default)]
     pub round: usize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_bytes: Option<u64>,
     pub role: String,
     pub task: String,
     pub passed: bool,
