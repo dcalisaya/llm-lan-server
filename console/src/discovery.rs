@@ -89,6 +89,25 @@ fn observation(port: u16, managed: Option<&Plan>) -> io::Result<Value> {
     )
 }
 
+pub(crate) fn binaries(names: &[&str]) -> Vec<Value> {
+    let paths = env::var_os("PATH")
+        .map(|s| env::split_paths(&s).collect::<Vec<_>>())
+        .unwrap_or_default();
+    let mut binaries = inventory(Path::new(".engines"), &paths, names);
+    let file = fs::read_to_string(".env").unwrap_or_default();
+    if let Some(path) = env::var("LLAMA_CPP_PATH")
+        .ok()
+        .or_else(|| local::setting(&file, "LLAMA_CPP_PATH"))
+        .filter(|v| !v.is_empty())
+    {
+        binaries.push(json!({
+            "source":"LLAMA_CPP_PATH", "binary":"llama-server", "version":null,
+            "state": if executable(Path::new(&path)) {"detected"} else {"not_found"}
+        }));
+    }
+    binaries
+}
+
 pub fn run(args: &[String], node: Option<String>, plan: Option<Plan>) -> io::Result<()> {
     let mut names = NAMES.to_vec();
     let mut port = None;
@@ -123,21 +142,7 @@ pub fn run(args: &[String], node: Option<String>, plan: Option<Plan>) -> io::Res
             _ => return Err(invalid()),
         }
     }
-    let paths = env::var_os("PATH")
-        .map(|s| env::split_paths(&s).collect::<Vec<_>>())
-        .unwrap_or_default();
-    let mut binaries = inventory(Path::new(".engines"), &paths, &names);
-    let file = fs::read_to_string(".env").unwrap_or_default();
-    if let Some(path) = env::var("LLAMA_CPP_PATH")
-        .ok()
-        .or_else(|| local::setting(&file, "LLAMA_CPP_PATH"))
-        .filter(|v| !v.is_empty())
-    {
-        binaries.push(json!({
-            "source":"LLAMA_CPP_PATH", "binary":"llama-server", "version":null,
-            "state": if executable(Path::new(&path)) {"detected"} else {"not_found"}
-        }));
-    }
+    let binaries = binaries(&names);
     let mut services = vec![];
     let managed = plan.as_ref().filter(|p| p.engine_pid.is_some());
     if let Some(p) = managed {

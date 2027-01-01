@@ -179,3 +179,40 @@ def test_profile_matches_registered_source_and_preserves_token_counts(service, t
     hit, = run("--profile", "org/model")["local_reports"]
     assert hit["max_passed_prompt_tokens"] == 111
     assert server.count == 1
+
+
+def test_viability_before_inference(service, tmp_path):
+    server, run = service
+    args = ("--profile", "openbmb/MiniCPM-o-5_5", "--engine", "llama.cpp",
+            "--task", "voice", "--variant")
+    q4 = "MiniCPM-o-5_5-Q4_K_M.gguf"
+    report = run(*args, q4, "--context", "12288", "--concurrency", "2")
+    check = report["viability"]
+    assert check["schema_version"] == 1
+    assert check["estimate"]["kv_gib"] == pytest.approx(0.46875)
+    assert "modality_unverified" in check["checks"]
+    assert "architecture_unverified" in check["checks"]
+    assert check["decision"] != "candidate"
+    assert not report["inference_performed"]
+    assert "requires_gguf" in run(*args, "safetensors")["viability"]["blockers"]
+    limit = run(*args, q4, "--context", "262145")["viability"]
+    assert "above_declared_context" in limit["blockers"] and limit["estimate"] is None
+    for extra in [("unknown",), (q4, "--context", "0"), (q4, "--device", "auto")]:
+        assert run(*args, *extra, ok=False) is None
+    assert server.count == 0 and not (tmp_path / "experiments").exists()
+
+
+def test_local_variant_unknown_engine(service, tmp_path):
+    server, run = service
+    (tmp_path / "config").mkdir()
+    (tmp_path / "demo.gguf").write_bytes(b"fixture")
+    (tmp_path / "config/models.yaml").write_text(
+        "models:\n  demo: {path: demo.gguf, mmproj: missing.gguf}\n"
+    )
+    result = run("--profile", "demo", "--engine", "unknown-engine",
+                 "--variant", "demo", "--task", "vision")["viability"]
+    assert result["format"] == "gguf"
+    assert "missing_components" in result["blockers"]
+    assert "format_unverified" in result["checks"]
+    assert "modality_unverified" in result["checks"]
+    assert server.count == 0

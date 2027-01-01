@@ -69,6 +69,24 @@ motor y la caché KV de las sesiones. En NVIDIA separa VRAM y RAM. En Apple
 Silicon cuenta una sola vez la memoria unificada. Si faltan datos de la
 arquitectura, deja el límite de contexto pendiente de medición.
 
+### Comprueba la variante que te interesa
+
+> Evalúa la variante Q4_K_M con el motor de la receta publicada. Usa dos
+> sesiones de voz de 16 384 tokens cada una. Separa los límites del equipo
+> de la memoria libre actual. Explica qué cambiaría si libero recursos.
+
+```sh
+bin/llm-lan benchmark --profile openbmb/MiniCPM-o-5_5 \
+  --engine llama.cpp-omni --variant MiniCPM-o-5_5-Q4_K_M.gguf \
+  --task voice --context 16384 --concurrency 2 --device ram --json
+```
+
+En [viabilidad](operations.md#viabilidad-de-una-configuración), compara
+`estimate.ram` con `estimate.available_now`. Si el primero dice `candidate`
+y el segundo `exceeds_budget`, el equipo podría tener capacidad suficiente
+cuando cambie la carga. El agente debe informar del margen sin cerrar procesos.
+En NVIDIA puedes repetir con `--device cuda` y revisar `estimate.gpu_resident`.
+
 **Ejemplo de respuesta para el caso de voz**
 
 > Pendiente de verificación. La [receta de OpenBMB](https://github.com/OpenBMB/MiniCPM-o/blob/main/docs/minicpm_o5dot5/SKILL_en.md)

@@ -2,6 +2,7 @@
 mod client;
 mod profile;
 mod tasks;
+mod viability;
 
 use client::{Identity, Proxy, Sample};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,8 @@ use tokio::task::JoinSet;
 const DIR: &str = "experiments/benchmarks";
 const HELP: &str = "llm-lan benchmark --list [--json]
 llm-lan benchmark --profile MODELO_O_URL [--online] [--lessons ARCHIVO] [--concurrency 1|2|4] [--json]
+                  [--engine MOTOR --variant ARTEFACTO --task coding|assistant|agent|automation|voice|vision
+                   [--context TOKENS] [--device ram|cuda]]
 llm-lan benchmark [--quick] [--role coding|assistant|agent|automation]
                   [--concurrency 1|2|4] [--repeat 1..20] [--transport sse|json]
                   [--max-tokens 1..8192] [--node NOMBRE] [--json]

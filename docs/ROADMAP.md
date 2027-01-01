@@ -52,9 +52,11 @@ Los criterios permanentes son las
       desconocido en loopback. Detección de ejecutables comprobada en macOS.
       Quedan pendientes validar motores externos reales en Linux y macOS,
       confirmar versiones y consultar catálogos externos.
-- [ ] Viabilidad por combinación de equipo, motor, variante y tarea. Verificar
-      que un formato incompatible o una modalidad sin confirmar se señalen
-      aunque los pesos quepan en memoria.
+- [x] [Viabilidad por equipo, motor, variante y tarea](operations.md#viabilidad-de-una-configuración).
+      Pruebas con memoria suficiente para aislar formato incompatible y
+      modalidad pendiente, y con RAM suficiente pero VRAM insuficiente.
+      Perfil local de dos sesiones de voz sin inferencia. Falta contrastar
+      los presupuestos con consumo real y validar más motores y modalidades.
 - [ ] Medición de un motor externo por el proxy sin tomar control del proceso.
       Comprobar que una identidad ambigua o cambiante impida atribuir el
       resultado. Conservar evidencia de una prueba válida y otra rechazada.

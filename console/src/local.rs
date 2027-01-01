@@ -29,6 +29,8 @@ struct Entry {
 pub struct Model {
     pub name: String,
     pub runtime: String,
+    #[serde(skip)]
+    pub(crate) format: Option<String>,
     pub(crate) bytes: Option<u64>,
     pub missing: Vec<String>,
 }
@@ -86,6 +88,14 @@ pub fn inventory(path: &Path) -> io::Result<Vec<Model>> {
         models.push(Model {
             name,
             runtime: runtime.into(),
+            format: if runtime == "mirai" {
+                Some("safetensors".into())
+            } else {
+                cfg.path
+                    .as_deref()
+                    .and_then(|v| Path::new(v).extension()?.to_str())
+                    .map(str::to_ascii_lowercase)
+            },
             bytes,
             missing,
         });

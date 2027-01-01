@@ -384,3 +384,42 @@ VRAM. Los estados recurrentes y buffers de audio y vídeo requieren validación.
 `exceeds_budget` que incluso el escenario bajo lo supera y `unknown` datos
 insuficientes. Solo `local_reports` recoge mediciones. Los valores ausentes
 se conservan como `null`.
+
+### Viabilidad de una configuración
+
+Usa primero `benchmark --profile MODELO --json` y elige el nombre exacto de
+`scenarios[].artifact`. Para evaluar una combinación concreta, indica juntos
+`--engine`, `--variant` y `--task`. La [guía de interacción](uso-con-agentes.md)
+incluye un ejemplo de voz.
+
+- `--engine` acepta un nombre de ejecutable o los identificadores
+  `llama.cpp` y `llama.cpp-omni`. Se reutiliza el inventario local sin
+  ejecutar binarios. Para motores sin regla conocida se pide verificar el
+  formato y la integración. La extensión de archivo es solo un indicio.
+- `--task` admite `coding`, `assistant`, `agent`, `automation`, `voice` y
+  `vision`. Los cuatro roles de texto comparten la estimación de recursos.
+  Las modalidades adicionales requieren verificación de protocolo. El perfil
+  no predice calidad por rol.
+- `--context` especifica tokens por sesión, 4096 por defecto. Incluye entrada
+  y salida. `--concurrency` admite 1, 2 o 4 sesiones. Si el contexto supera
+  el declarado, el perfil bloquea la combinación y deja `estimate` en `null`.
+- `--device ram` (predeterminado) usa la menor cifra entre memoria disponible
+  y memoria total menos reserva. Incluye la memoria unificada en Apple Silicon.
+  En Linux NVIDIA usa `--device cuda` para evaluar residencia completa en la
+  primera GPU informada por `nvidia-smi`, con 1,5 GiB de margen. Este cálculo
+  no simula descarga parcial a CPU ni verifica la compilación CUDA.
+
+El perfil v1 añade el objeto opcional `viability` v1. Identifica la solicitud,
+el binario consultado y el presupuesto seleccionado en `memory` y `estimate`.
+`blockers` enumera impedimentos y `checks` comprobaciones pendientes.
+`decision` y `next_step` orientan la siguiente acción.
+
+| Decisión | Interpretación |
+| --- | --- |
+| `blocked` | Cambia la configuración o vuelve a consultar si varió la memoria libre. Los impedimentos tienen prioridad sobre las incógnitas. |
+| `needs_evidence` | Investiga los datos faltantes o el margen ajustado antes de medir. |
+| `candidate` | Hay margen estimado y pasaron las reglas conocidas. Verifica artefacto, arquitectura y motor antes de probar. |
+
+La compatibilidad sigue en `unverified` en los tres casos. Si el artefacto no
+figura en los escenarios, el comando devuelve un error sin sustituirlo por
+otra variante.

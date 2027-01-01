@@ -1,0 +1,241 @@
+//! Conservative screening of one deployment. Never launch a candidate.
+use super::{invalid, tasks::ROLES, HELP};
+use serde_json::{json, Value};
+use std::{collections::BTreeMap, io};
+
+pub(super) struct Request {
+    engine: String,
+    variant: String,
+    task: String,
+    device: String,
+    pub context: u64,
+}
+
+impl Request {
+    pub fn parse(mut args: BTreeMap<String, String>) -> io::Result<Option<Self>> {
+        if args.is_empty() {
+            return Ok(None);
+        }
+        let mut take = |key: &str| {
+            args.remove(key)
+                .filter(|v| !v.is_empty() && v.len() <= 255 && !v.chars().any(char::is_control))
+                .ok_or_else(|| invalid(HELP))
+        };
+        let engine = take("--engine")?;
+        let variant = take("--variant")?;
+        let task = take("--task")?;
+        let device = args.remove("--device").unwrap_or_else(|| "ram".into());
+        let context = args
+            .get("--context")
+            .map_or("4096", String::as_str)
+            .parse::<u64>()
+            .map_err(|_| invalid(HELP))?;
+        if !engine
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+            || !engine.as_bytes()[0].is_ascii_alphanumeric()
+            || !(ROLES.contains(&task.as_str()) || matches!(task.as_str(), "voice" | "vision"))
+            || !matches!(device.as_str(), "ram" | "cuda")
+            || context == 0
+        {
+            return Err(invalid(HELP));
+        }
+        Ok(Some(Self {
+            engine,
+            variant,
+            task,
+            device,
+            context,
+        }))
+    }
+
+    pub fn evaluate(&self, p: &Value) -> io::Result<Value> {
+        let row=p["scenarios"].as_array().unwrap().iter().find(|r|r["artifact"]==self.variant)
+            .ok_or_else(||invalid("Variante sin presupuesto. Consulta los nombres exactos en scenarios[].artifact con --profile --json."))?;
+        let local = p["local_files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|r| row["source"] == "registry" && r["name"] == self.variant);
+        let format = match local {
+            Some(file) => file["format"].as_str(),
+            None if self.variant == "safetensors" => Some("safetensors"),
+            None if self.variant.ends_with(".gguf") => Some("gguf"),
+            _ => None,
+        };
+        let binary = match self.engine.as_str() {
+            "llama.cpp" => "llama-server",
+            "llama.cpp-omni" => "llama-omni-server",
+            other => other,
+        };
+        let detected = crate::discovery::binaries(&[binary])
+            .iter()
+            .any(|b| b["binary"] == binary && b["state"] == "detected");
+        self.assess(p, row, local, format, binary, detected)
+    }
+
+    fn assess(
+        &self,
+        p: &Value,
+        row: &Value,
+        local: Option<&Value>,
+        format: Option<&str>,
+        binary: &str,
+        detected: bool,
+    ) -> io::Result<Value> {
+        let mut blockers = vec![];
+        let mut checks = vec![];
+        if !detected {
+            checks.push("binary_not_detected");
+        }
+        if local.is_some_and(|f| {
+            f["missing_components"]
+                .as_array()
+                .is_some_and(|a| !a.is_empty())
+        }) {
+            blockers.push("missing_components");
+        }
+        match (self.engine.as_str(), format) {
+            ("llama.cpp" | "llama.cpp-omni", Some("safetensors")) => blockers.push("requires_gguf"),
+            ("llama.cpp" | "llama.cpp-omni", Some("gguf")) => {}
+            _ => checks.push("format_unverified"),
+        }
+        if self.engine != "llama.cpp" {
+            checks.push("runtime_integration_unverified");
+        }
+        if !ROLES.contains(&self.task.as_str()) {
+            checks.push("modality_unverified");
+        }
+        if p["metadata"]["architecture"].is_null()
+            || p["runtime"]["reference"]["engine"]
+                .as_str()
+                .is_some_and(|s| s != self.engine)
+        {
+            checks.push("architecture_unverified");
+        }
+        match p["metadata"]["declared_context"].as_u64() {
+            Some(n) if self.context > n => blockers.push("above_declared_context"),
+            None => checks.push("context_limit_unknown"),
+            _ => {}
+        }
+        let platform = &p["hardware"]["detected"]["platform"];
+        if (self.device == "cuda" && platform.as_str().is_some_and(|v| v.starts_with("macos")))
+            || (self.engine == "splash"
+                && (self.device == "cuda"
+                    || platform
+                        .as_str()
+                        .is_some_and(|v| v.starts_with("linux") || v == "macos")))
+        {
+            blockers.push("platform_device_mismatch");
+        }
+        let estimate = row["contexts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|c| c["tokens_per_session"] == self.context);
+        let key = if self.device == "cuda" {
+            "gpu_resident"
+        } else {
+            "available_now"
+        };
+        let memory = estimate.and_then(|c| c[key].as_str()).unwrap_or("unknown");
+        match memory {
+            "exceeds_budget" => blockers.push("resident_budget_exceeded"),
+            "tight" => checks.push("memory_tight"),
+            "candidate" => {}
+            _ => checks.push("memory_unknown"),
+        }
+        let (decision, next) = if !blockers.is_empty() {
+            ("blocked", "revise_configuration")
+        } else if !checks.is_empty() {
+            ("needs_evidence", "verify_requirements")
+        } else {
+            ("candidate", "verify_artifact_and_runtime")
+        };
+        Ok(json!({
+            "schema_version":1,"engine":self.engine,"binary":binary,"binary_detected":detected,
+            "variant":self.variant,"format":format,"task":self.task,"device":self.device,
+            "tokens_per_session":self.context,"sessions":p["assumptions"]["sessions"],
+            "memory":memory,"estimate":estimate,"decision":decision,"blockers":blockers,
+            "checks":checks,"next_step":next,"compatibility":"unverified"
+        }))
+    }
+}
+
+pub(super) fn show(v: &Value) {
+    println!(
+        "{} · {} · {} · {} × {} tokens · {}",
+        v["engine"], v["variant"], v["task"], v["sessions"], v["tokens_per_session"], v["device"]
+    );
+    println!(
+        "Viabilidad estimada · {}",
+        match v["decision"].as_str() {
+            Some("blocked") => "configuración bloqueada",
+            Some("candidate") => "candidata a prueba",
+            _ => "faltan datos",
+        }
+    );
+    for code in ["blockers", "checks"]
+        .iter()
+        .flat_map(|k| v[*k].as_array().unwrap())
+    {
+        println!(
+            "  - {}",
+            match code.as_str().unwrap() {
+                "binary_not_detected" => "Ejecutable sin detectar en las rutas consultadas.",
+                "missing_components" => "Faltan componentes locales.",
+                "requires_gguf" => "La carga directa requiere GGUF.",
+                "format_unverified" => "Verifica el formato admitido por el motor.",
+                "runtime_integration_unverified" => "Verifica la integración del motor.",
+                "modality_unverified" =>
+                    "Verifica la modalidad y el protocolo fuera de la batería de texto.",
+                "architecture_unverified" => "Verifica la arquitectura del modelo con este motor.",
+                "above_declared_context" => "El contexto supera el máximo declarado.",
+                "context_limit_unknown" => "Se desconoce el máximo de contexto.",
+                "platform_device_mismatch" =>
+                    "Revisa la combinación de plataforma, motor y dispositivo.",
+                "resident_budget_exceeded" =>
+                    "La estimación mínima excede la memoria disponible para carga residente.",
+                "memory_tight" => "El margen depende del consumo real del motor.",
+                _ => "Presupuesto de memoria incompleto.",
+            }
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn assessment(task: &str, format: &str, device: &str) -> Value {
+        let request = Request {
+            task: task.into(),
+            engine: "llama.cpp".into(),
+            variant: "demo".into(),
+            device: device.into(),
+            context: 4096,
+        };
+        let p = json!({"hardware":{"detected":{"platform":"linux"}},"metadata":{"architecture":"llama","declared_context":8192}});
+        let row = json!({"contexts":[{"tokens_per_session":4096,"available_now":"candidate","gpu_resident":"exceeds_budget"}]});
+        request
+            .assess(&p, &row, None, Some(format), "llama-server", true)
+            .unwrap()
+    }
+
+    #[test]
+    fn memory_does_not_override_format_or_modality() {
+        let bad = assessment("coding", "safetensors", "ram");
+        assert_eq!(bad["decision"], "blocked");
+        assert_eq!(bad["blockers"], json!(["requires_gguf"]));
+        let voice = assessment("voice", "gguf", "ram");
+        assert_eq!(voice["decision"], "needs_evidence");
+        assert_eq!(voice["checks"], json!(["modality_unverified"]));
+        let text = assessment("coding", "gguf", "ram");
+        assert_eq!(text["decision"], "candidate");
+        assert_eq!(text["compatibility"], "unverified");
+    }
+    #[test]
+    fn gpu_residency_cannot_use_spare_ram() {
+        let gpu = assessment("coding", "gguf", "cuda");
+        assert_eq!(gpu["blockers"], json!(["resident_budget_exceeded"]));
+    }
+}

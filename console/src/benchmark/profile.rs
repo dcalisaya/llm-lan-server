@@ -1,5 +1,5 @@
 //! Read-only screening before inference. Remote data is never evaluated as code.
-use super::{invalid, reports, tasks, HELP};
+use super::{invalid, reports, tasks, viability::Request, HELP};
 use crate::local;
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, fs, io, path::Path, process::Command};
@@ -225,6 +225,7 @@ fn kv_bytes(cfg: &Value) -> Option<u64> {
 }
 
 struct Budget {
+    requested: Option<u64>,
     ram: Option<f64>,
     available: Option<f64>,
     gpu: Option<f64>,
@@ -252,6 +253,9 @@ impl Budget {
         // FP16 keys and values for full attention only. Hybrid recurrent state,
         // workspaces and media buffers are not described by the KV slope.
         let contexts: Vec<_> = [2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144]
+            .into_iter()
+            .chain(self.requested)
+            .collect::<BTreeSet<_>>()
             .into_iter()
             .filter(|&n| self.declared.is_none_or(|max| n <= max))
             .map(|n| {
@@ -316,7 +320,13 @@ fn lesson_lines(path: &str, id: &str) -> io::Result<Vec<usize>> {
         .collect())
 }
 
-fn profile(id: &str, net: bool, lessons: Option<&str>, sessions: u64) -> io::Result<Value> {
+fn profile(
+    id: &str,
+    net: bool,
+    lessons: Option<&str>,
+    sessions: u64,
+    request: Option<Request>,
+) -> io::Result<Value> {
     let data: Value = serde_json::from_str(include_str!("../../../profiles/evidence.json"))?;
     let mut card = data["models"][id].clone();
     if net {
@@ -366,6 +376,7 @@ fn profile(id: &str, net: bool, lessons: Option<&str>, sessions: u64) -> io::Res
             .as_f64()
     });
     let budget = Budget {
+        requested: request.as_ref().map(|q| q.context),
         ram: hw.memory_gib,
         available,
         gpu: hw.gpu_free_gib,
@@ -386,10 +397,12 @@ fn profile(id: &str, net: bool, lessons: Option<&str>, sessions: u64) -> io::Res
             if let Some(bytes) = m.bytes {
                 local_files.push(
                     json!({"name":m.name, "runtime":m.runtime, "weight_bytes":bytes,
-                    "missing_components":m.missing, "digest_verified":false}),
+                    "format":m.format,"missing_components":m.missing, "digest_verified":false}),
                 );
                 if card.is_null() {
-                    variants.push(budget.scenario(&m.name, bytes, None))
+                    let mut scenario = budget.scenario(&m.name, bytes, None);
+                    scenario["source"] = json!("registry");
+                    variants.push(scenario)
                 }
             }
         }
@@ -425,7 +438,7 @@ fn profile(id: &str, net: bool, lessons: Option<&str>, sessions: u64) -> io::Res
     } else {
         "verify_artifact_and_runtime"
     };
-    Ok(json!({
+    let mut result = json!({
         "schema_version":1,"kind":"preflight","model":id,"inference_performed":false,
         "metadata":{
             "source":source,"gguf_source":quant_source,"online":net,"parameters":card["parameters"],
@@ -446,7 +459,12 @@ fn profile(id: &str, net: bool, lessons: Option<&str>, sessions: u64) -> io::Res
             "independent_scores":null,"comparable_to_local_suite":false
         },
         "next_step":next_step
-    }))
+    });
+    if let Some(q) = request {
+        result["viability"] = q.evaluate(&result)?;
+        result["next_step"] = result["viability"]["next_step"].clone();
+    }
+    Ok(result)
 }
 fn show(v: &Value) {
     println!(
@@ -463,6 +481,9 @@ fn show(v: &Value) {
         "Pesos residentes + auxiliares + KV FP16 + 2–5 GiB de runtime. Reserva del sistema {} GiB.",
         v["assumptions"]["system_reserve_gib"]
     );
+    if v["viability"].is_object() {
+        super::viability::show(&v["viability"]);
+    }
     for row in v["scenarios"].as_array().into_iter().flatten() {
         println!(
             "\n{} · {:.2} GiB de pesos · auxiliares {} GiB",
@@ -544,6 +565,7 @@ fn show(v: &Value) {
 pub fn run(args: Vec<String>) -> io::Result<()> {
     let (mut target, mut lessons, mut sessions) = (None, None, 1);
     let (mut list, mut net, mut json_out) = (false, false, false);
+    let mut options = std::collections::BTreeMap::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| invalid(HELP));
@@ -551,6 +573,12 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
             "--profile" if target.is_none() => target = Some(value()?),
             "--lessons" => lessons = Some(value()?),
             "--concurrency" => sessions = value()?.parse().map_err(|_| invalid(HELP))?,
+            "--engine" | "--variant" | "--task" | "--context" | "--device" => {
+                let v = value()?;
+                if v.starts_with("--") || options.insert(arg, v).is_some() {
+                    return Err(invalid(HELP));
+                }
+            }
             "--online" => net = true,
             "--json" => json_out = true,
             "--list" => list = true,
@@ -561,7 +589,7 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
         return Err(invalid(HELP));
     }
     if list {
-        if target.is_some() || net || lessons.is_some() || sessions != 1 {
+        if !options.is_empty() || target.is_some() || net || lessons.is_some() || sessions != 1 {
             return Err(invalid(HELP));
         }
         let inventory: Vec<_> = tasks::suite()
@@ -591,7 +619,13 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
         return Ok(());
     }
     let id = repo(target.as_deref().ok_or_else(|| invalid(HELP))?)?;
-    let result = profile(id, net, lessons.as_deref(), sessions)?;
+    let result = profile(
+        id,
+        net,
+        lessons.as_deref(),
+        sessions,
+        Request::parse(options)?,
+    )?;
     if json_out {
         println!("{result}")
     } else {
