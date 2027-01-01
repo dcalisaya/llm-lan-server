@@ -238,7 +238,36 @@ bin/llm-lan stop
 
 Sustituye `NOMBRE_DEL_MODELO` por un nombre disponible de llama.cpp. Puedes omitirlo si solo hay uno. El supervisor controla los procesos mediante un socket Unix local, usa loopback por defecto y controla únicamente sus propios procesos en este directorio. Si un puerto está ocupado, el inicio falla sin detener el servicio existente. Puedes elegir otros puertos con `LLAMA_PORT=18080 API_PORT=18082 bin/llm-lan start NOMBRE_DEL_MODELO`. Conecta el cliente al proxy indicado por `status`. El reinicio vuelve a cargar el modelo y conserva el proxy. Puede interrumpir solicitudes activas.
 
-En `status --json` (versión 2), `node` es el nombre configurado o `null`. `managed` vale `null` sin sesión administrada. Si existe, contiene `node`, `host`, puertos `backend` y `api`, el modelo o `null` en `model`, y dos booleanos, `proxy` para el proceso del proxy y `ready` para el arranque del motor. `services` resume el estado de la sesión o la consulta de salud local. `engines --json` (versión 1) enumera las versiones CUDA locales en `cuda`. La conexión del motor por sí sola no acredita `SERVICE_READY`. Verifica también una inferencia por el proxy.
+En `status --json` (versión 2), `node` es el nombre configurado o `null`. `managed` vale `null` sin sesión administrada. Si existe, contiene `node`, `host`, puertos `backend` y `api`, el modelo o `null` en `model`, y dos booleanos, `proxy` para el proceso del proxy y `ready` para el arranque del motor. `services` resume el estado de la sesión o la consulta de salud local. La conexión del motor por sí sola no acredita `SERVICE_READY`. Verifica también una inferencia por el proxy.
+
+### Descubrir motores sin iniciarlos
+
+```sh
+bin/llm-lan engines --json
+bin/llm-lan engines --candidate otro-servidor --json
+bin/llm-lan engines --probe 8080 --json
+```
+
+El esquema v2 mantiene `cuda` de v1 como referencia de compilaciones conocidas
+por directorio. Añade `node`, `binaries` y `services`. Actualiza los lectores
+que exijan la versión 1.
+
+- `binaries` busca nombres conocidos y los que añadas con `--candidate` en
+  `PATH`. También revisa `.engines/*/llama-server` y `LLAMA_CPP_PATH`.
+  `detected` indica un archivo con bits de ejecución. `not_found` se limita
+  al origen consultado. La versión queda en `null` porque no se ejecutan
+  los binarios. Un nombre puede corresponder a otro producto.
+- `services` consulta por defecto solo al supervisor de esta instalación.
+  `managed` identifica su motor y modelo. `ready` describe el arranque del
+  motor. Para acreditar el servicio aún hace falta inferencia por el proxy.
+- Usa `--probe` solo con un puerto HTTP local conocido. Para un puerto ajeno
+  al supervisor comprueba TCP y solicita `GET /props` en `127.0.0.1`, sin
+  credenciales ni redirecciones. `external` significa fuera de esta sesión.
+  `listening` solo confirma que acepta conexiones. `unreachable` deja el
+  estado sin verificar. `protocol_hint` y `reported_build` son indicios
+  declarados por el servicio. Si `engine` es `null`, evita atribuir resultados
+  o intervenir en el proceso.
+
 
 Durante la acción recuperas el terminal de texto y al finalizar pulsas Enter para volver. El proceso de compilación y el de operación son independientes. `make console-build` genera un único ejecutable para el sistema actual en `bin/llm-lan` y descarta los archivos intermedios. Para desarrollo incremental puedes usar Cargo directamente. Vuelve a ejecutar `make console-build` para actualizar el ejecutable instalado después de cambiar las fuentes Rust. `make console` no instala herramientas. Conserva el entorno Python y los scripts del proyecto.
 

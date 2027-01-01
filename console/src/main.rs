@@ -5,6 +5,7 @@ use ratatui::{
     widgets::{Block, BorderType, List, ListItem, ListState, Paragraph, Wrap},
 };
 mod benchmark;
+mod discovery;
 mod local;
 mod proxy;
 mod services;

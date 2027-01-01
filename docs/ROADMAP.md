@@ -47,10 +47,11 @@ Los criterios permanentes son las
 
 **Próximo paso para las preguntas 1 y 2 de ADR-004**
 
-- [ ] Descubrimiento de solo lectura. Ampliar el inventario actual de
-      compilaciones CUDA para distinguir motores instalados, activos y
-      candidatos externos. Registrar procedencia, versión y datos desconocidos.
-      Validar con un motor gestionado, uno externo y un servicio sin identificar.
+- [x] Inventario local de solo lectura con `engines --json` v2. Pruebas
+      de consola con sesión simulada, servicio externo compatible y listener
+      desconocido en loopback. Detección de ejecutables comprobada en macOS.
+      Quedan pendientes validar motores externos reales en Linux y macOS,
+      confirmar versiones y consultar catálogos externos.
 - [ ] Viabilidad por combinación de equipo, motor, variante y tarea. Verificar
       que un formato incompatible o una modalidad sin confirmar se señalen
       aunque los pesos quepan en memoria.

@@ -30,7 +30,7 @@ pub struct Plan {
     #[serde(default)]
     pub engine_pid: Option<u32>,
     pub host: std::net::IpAddr,
-    backend: u16,
+    pub(crate) backend: u16,
     pub api: u16,
 }
 
@@ -569,22 +569,7 @@ pub fn execute(action: &str, args: &[String]) -> io::Result<()> {
             }
             Ok(())
         }
-        ("engines", []) | ("engines", [_]) if args.is_empty() || args[0] == "--json" => {
-            let engines = local::snapshot().engines;
-            if !args.is_empty() {
-                println!("{}", serde_json::json!({"schema_version":1,"cuda":engines}))
-            } else {
-                println!(
-                    "llama.cpp · versiones CUDA locales: {}",
-                    if engines.is_empty() {
-                        "ninguna".into()
-                    } else {
-                        engines.join(", ")
-                    }
-                )
-            }
-            Ok(())
-        }
+        ("engines", args) => crate::discovery::run(args, identity, current()),
         _ => Err(io::Error::other(
             "Uso: llm-lan start [modelo] | stop | restart | status | node | proxy start [--lan] | proxy stop | model load/switch <modelo> | model unload | engines [--node nombre]",
         )),

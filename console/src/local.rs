@@ -161,6 +161,13 @@ fn probe(addr: SocketAddr) -> Option<serde_json::Value> {
     let data: serde_json::Value = serde_json::from_str(body).ok()?;
     Some(data)
 }
+pub fn cuda_versions() -> Vec<String> {
+    [("v1.2.0", "b13368"), ("v1.3.0", "b13865")]
+        .into_iter()
+        .filter(|(_, b)| Path::new(&format!(".engines/{b}-cuda12.8/llama-server")).is_file())
+        .map(|(v, b)| format!("{v} ({b})"))
+        .collect()
+}
 pub fn snapshot() -> super::Snapshot {
     let managed = crate::services::current();
     let (endpoint, status) = if let Some(p) = &managed {
@@ -198,11 +205,7 @@ pub fn snapshot() -> super::Snapshot {
                 .map(|m| format!("{} · {}", m.name, m.runtime))
                 .collect()
         });
-    let engines = [("v1.2.0", "b13368"), ("v1.3.0", "b13865")]
-        .into_iter()
-        .filter(|(_, b)| Path::new(&format!(".engines/{b}-cuda12.8/llama-server")).is_file())
-        .map(|(v, b)| format!("{v} ({b})"))
-        .collect();
+    let engines = cuda_versions();
     super::Snapshot {
         schema_version: 1,
         endpoint,

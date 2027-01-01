@@ -43,8 +43,10 @@ bin/llm-lan benchmark --history --json
 bin/llm-lan benchmark --profile openbmb/MiniCPM-o-5_5 --concurrency 2 --json
 ```
 
-`engines` busca compilaciones CUDA en rutas conocidas. Una lista vacía deja
-abierta la posibilidad de otras instalaciones. `--list` muestra las tareas
+El [inventario de motores](operations.md#descubrir-motores-sin-iniciarlos)
+distingue ejecutables y servicios. Para investigar una iniciativa nueva,
+añade `--candidate NOMBRE_DEL_BINARIO` a `engines`. Un ejecutable detectado
+puede estar inactivo. `--list` muestra las tareas
 reutilizables. Antes de escribir pruebas nuevas, revisa qué evalúan y cómo
 se califican. Para aprovechar notas locales autorizadas, añade
 `--lessons RUTA_DE_NOTAS` al perfil y comprueba la variante en las líneas
