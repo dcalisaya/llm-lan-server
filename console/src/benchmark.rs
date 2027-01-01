@@ -1,5 +1,6 @@
 //! Versioned local benchmark of a running OpenAI-compatible proxy.
 mod client;
+mod profile;
 mod tasks;
 
 use client::{Identity, Proxy, Sample};
@@ -15,7 +16,9 @@ use tasks::{ROLES, VERSION};
 use tokio::task::JoinSet;
 
 const DIR: &str = "experiments/benchmarks";
-const HELP: &str = "llm-lan benchmark [--quick] [--role coding|assistant|agent|automation]
+const HELP: &str = "llm-lan benchmark --list [--json]
+llm-lan benchmark --profile MODELO_O_URL [--online] [--lessons ARCHIVO] [--concurrency 1|2|4] [--json]
+llm-lan benchmark [--quick] [--role coding|assistant|agent|automation]
                   [--concurrency 1|2|4] [--repeat 1..20] [--transport sse|json]
                   [--max-tokens 1..8192] [--node NOMBRE] [--json]
 llm-lan benchmark --history | --compare [--json]
@@ -313,7 +316,11 @@ impl Report {
         Ok(())
     }
 }
-fn history(options: &Options) -> io::Result<()> {
+fn reports(
+    limit: usize,
+    compare: bool,
+    accept: impl Fn(&Report) -> bool,
+) -> io::Result<Vec<Report>> {
     let mut paths = Vec::new();
     if Path::new(DIR).exists() {
         for entry in fs::read_dir(DIR)? {
@@ -329,10 +336,10 @@ fn history(options: &Options) -> io::Result<()> {
         let Ok(r) = serde_json::from_reader::<_, Report>(fs::File::open(path)?) else {
             continue;
         };
-        if r.schema_version != 1 {
+        if r.schema_version != 1 || !accept(&r) {
             continue;
         }
-        if options.compare
+        if compare
             && reports
                 .first()
                 .is_some_and(|latest| latest.settings != r.settings)
@@ -340,10 +347,18 @@ fn history(options: &Options) -> io::Result<()> {
             continue;
         }
         reports.push(r);
-        if reports.len() == if options.compare { 2 } else { 20 } {
+        if reports.len() == limit {
             break;
         }
     }
+    Ok(reports)
+}
+fn history(options: &Options) -> io::Result<()> {
+    let reports = reports(
+        if options.compare { 2 } else { 20 },
+        options.compare,
+        |_| true,
+    )?;
     if options.compare && reports.len() < 2 {
         return Err(invalid(
             "Faltan dos mediciones con la misma batería, rol, modo, transporte y carga.",
@@ -526,6 +541,12 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
     if args == ["--help"] || args == ["-h"] {
         println!("{HELP}");
         return Ok(());
+    }
+    if args
+        .iter()
+        .any(|s| matches!(s.as_str(), "--list" | "--profile"))
+    {
+        return profile::run(args);
     }
     let opts = parse(args)?;
     if opts.history || opts.compare {

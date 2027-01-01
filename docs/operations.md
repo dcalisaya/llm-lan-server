@@ -326,3 +326,32 @@ El proxy Rust ofrece `GET /v1/server` con la misma autenticación que
 `up` indica que el motor pasó la comprobación inicial y sigue en ejecución.
 Verifica la salud actual con `/health` y la respuesta final con una inferencia.
 La API HTTP no permite detener procesos.
+
+## Perfilar antes de medir
+
+```sh
+bin/llm-lan benchmark --list --json
+bin/llm-lan benchmark --profile openbmb/MiniCPM-o-5_5 --json
+bin/llm-lan benchmark --profile openbmb/MiniCPM-o-5_5 --online --concurrency 2
+bin/llm-lan benchmark --profile ID_LOCAL --lessons RUTA_DE_NOTAS --json
+```
+
+El perfil v1 es de solo lectura. Acepta ID local, repositorio o URL de ficha.
+Busca coincidencias por ID, alias y origen registrado. Devuelve hasta 20 informes
+y hasta 50 números de línea relacionados en las notas que indiques. Comprueba
+la variante antes de reutilizar una conclusión. El nombre no verifica el peso.
+
+El modo local usa las referencias incluidas en `profiles/evidence.json`.
+Con `--online`, curl consulta metadatos públicos de Hugging Face, configuración
+y resultados estructurados disponibles (hasta ocho archivos de evaluación).
+No descarga pesos ni ejecuta código remoto. Las métricas del autor y del Hub
+tienen su propia metodología. Comprueba las fuentes antes de compararlas.
+
+En `scenarios`, cada fila estima el proceso residente en GiB para un contexto
+por sesión. Suma pesos, auxiliares conocidos, 2–5 GiB de margen de ejecución
+como hipótesis y KV FP16 de atención completa. Separa reserva del sistema y
+VRAM. Los estados recurrentes y buffers de audio y vídeo requieren validación.
+`candidate` indica margen estimado, `tight` un intervalo que cruza el presupuesto,
+`exceeds_budget` que incluso el escenario bajo lo supera y `unknown` datos
+insuficientes. Solo `local_reports` recoge mediciones. Los valores ausentes
+se conservan como `null`.

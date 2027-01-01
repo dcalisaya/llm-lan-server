@@ -30,6 +30,10 @@ Los criterios permanentes son las
   de programación con Muse-Glimmer, b13368 y b13865 completaron 3/3 con
   1024 tokens de salida en una ronda. Faltan más repeticiones, otros motores
   y tareas de programación con pruebas aisladas.
+- `benchmark --profile` (preguntas 1 y 2) estima memoria antes de inferir.
+  Se contrastaron los metadatos de MiniCPM-o 5.5 con dos equipos y se leyeron
+  cinco informes locales previos de otro modelo. Quedan pendientes la integración
+  del motor multimodal y la validación real de memoria y contexto.
 
 **Validado en hardware real**
 

@@ -205,6 +205,9 @@ impl Proxy {
             error,
             elapsed_ms,
             first_visible_ms: output.first_ms,
+            prompt_tokens: output.prompt_tokens,
+            cached_prompt_tokens: output.cached_prompt_tokens,
+            finish_reason: output.finish_reason,
             completion_tokens: output.tokens,
             decode_tps: output.decode,
         }
@@ -293,6 +296,9 @@ pub struct Sample {
     pub error: Option<String>,
     pub elapsed_ms: f64,
     pub first_visible_ms: Option<f64>,
+    pub prompt_tokens: Option<u64>,
+    pub cached_prompt_tokens: Option<u64>,
+    pub finish_reason: Option<String>,
     pub completion_tokens: Option<u64>,
     pub decode_tps: Option<f64>,
 }
@@ -303,6 +309,9 @@ struct Answer {
     done: bool,
     finished: bool,
     first_ms: Option<f64>,
+    prompt_tokens: Option<u64>,
+    cached_prompt_tokens: Option<u64>,
+    finish_reason: Option<String>,
     tokens: Option<u64>,
     decode: Option<f64>,
 }
@@ -333,6 +342,10 @@ impl Answer {
                 return Err("model_mismatch".into());
             }
         }
+        self.prompt_tokens = v["usage"]["prompt_tokens"].as_u64().or(self.prompt_tokens);
+        self.cached_prompt_tokens = v["usage"]["prompt_tokens_details"]["cached_tokens"]
+            .as_u64()
+            .or(self.cached_prompt_tokens);
         self.tokens = v["usage"]["completion_tokens"]
             .as_u64()
             .or_else(|| v["timings"]["predicted_n"].as_u64())
@@ -359,8 +372,14 @@ impl Answer {
             self.text.push_str(text);
         }
         match choice["finish_reason"].as_str() {
-            Some("stop") => self.finished = true,
-            Some("length") => return Err("truncated".into()),
+            Some(reason @ ("stop" | "length")) => {
+                self.finish_reason = Some(reason.into());
+                if reason == "length" {
+                    return Err("truncated".into());
+                }
+                self.finished = true;
+            }
+
             Some(_) => return Err("unexpected_finish".into()),
             None => (),
         }

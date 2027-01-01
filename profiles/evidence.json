@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "models": {
+    "openbmb/MiniCPM-o-5_5": {
+      "revision": "22e33b1e4e59ae15bf1ea925605e6c79917dfd32",
+      "config": {
+        "model_type": "minicpmo",
+        "max_position_embeddings": 262144,
+        "num_hidden_layers": 40,
+        "full_attention_layers": 10,
+        "num_key_value_heads": 2,
+        "head_dim": 256
+      },
+      "parameters": 35944829138,
+      "weights_bytes": 71890005338,
+      "dtype": "BF16",
+      "gguf_repo": "openbmb/MiniCPM-o-5_5-gguf",
+      "gguf_revision": "10d718abc4539883118d92889be08c662f84c3de",
+      "files": {
+        "MiniCPM-o-5_5-mix_q3gud_im.gguf": 15504013792,
+        "MiniCPM-o-5_5-Q4_K_M.gguf": 21166323776,
+        "MiniCPM-o-5_5-Q8_0.gguf": 36902474176
+      },
+      "auxiliary": {
+        "audio/MiniCPM-o-5_5-audio-F16.gguf": 630791392,
+        "vision/MiniCPM-o-5_5-vision-F16.gguf": 1106898496,
+        "tts/MiniCPM-o-5_5-projector-F16.gguf": 4331808,
+        "tts/MiniCPM-o-5_5-tts-F16.gguf": 837197888,
+        "token2wav-gguf/causal_hift.gguf": 83079104,
+        "token2wav-gguf/encoder.gguf": 151338848,
+        "token2wav-gguf/flow_extra.gguf": 13663232,
+        "token2wav-gguf/flow_matching.gguf": 458250144,
+        "token2wav-gguf/prompt_cache.gguf": 211612928
+      },
+      "reference": {
+        "source": "https://github.com/OpenBMB/MiniCPM-o/blob/main/docs/minicpm_o5dot5/SKILL_en.md",
+        "engine": "llama.cpp-omni",
+        "executable": "llama-omni-server",
+        "device": "Apple M5 32 GB",
+        "variant": "MiniCPM-o-5_5-Q4_K_M.gguf",
+        "context": 16384,
+        "sessions": 1,
+        "scope": "omni",
+        "integration": "not_integrated"
+      },
+      "publisher_scores": [
+        {"benchmark":"Omni-StreamingEval","score":76.6},
+        {"benchmark":"FDB v1.5","score":86.4},
+        {"benchmark":"FDB v3","score":60.0}
+      ]
+    }
+  }
+}

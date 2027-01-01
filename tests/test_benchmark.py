@@ -58,7 +58,7 @@ class FixtureProxy(BaseHTTPRequestHandler):
             event = ("data: " + json.dumps(data) + "\r\n\r\n").encode()
             self.wfile.write(event[:8])
             self.wfile.write(event[8:])
-        self.wfile.write(b'data: {"choices":[],"usage":{"completion_tokens":13}}\n\n')
+        self.wfile.write(b'data: {"choices":[],"usage":{"completion_tokens":13,"prompt_tokens":111,"prompt_tokens_details":{"cached_tokens":22}}}\n\n')
         if mode != "incomplete":
             self.wfile.write(b"data: [DONE]\n\n")
 
@@ -138,3 +138,44 @@ def test_invalid_samples(service, mode, error):
         assert report["summary"][0]["errors"] == 1
         assert report["samples"][0]["error"] == error
         assert not report["samples"][0]["passed"]
+
+
+def test_agent_preflight_without_inference(service, tmp_path):
+    server, run = service
+    info = run("--list")
+    assert len(info["tasks"]) == 12 and info["executes_model_code"] is False
+    notes = tmp_path / "notes.md"
+    notes.write_text("other\nMiniCPM o 5.5: test-only\n")
+    url = "https://huggingface.co/openbmb/MiniCPM-o-5_5"
+    result = run("--profile", url, "--lessons", str(notes))
+    assert result["lesson_line_matches"] == [2]
+    assert result["local_reports"] == [] and not result["inference_performed"]
+    assert not result["metadata"]["online"]
+    assert not result["external"]["comparable_to_local_suite"]
+    assert result["runtime"]["compatibility"] == "unverified"
+    assert result["metadata"]["declared_context"] == 262144
+    q4 = next(v for v in result["scenarios"] if "Q4_K_M" in v["artifact"])
+    assert q4["weights_gib"] == pytest.approx(19.7128, abs=0.01)
+    assert q4["auxiliary_gib"] == pytest.approx(3.257, abs=0.01)
+    assert q4["contexts"][3]["kv_gib"] == 0.3125
+    pair = run("--profile", url, "--concurrency", "2")
+    assert pair["scenarios"][1]["contexts"][3]["kv_gib"] == 0.625
+    assert server.count == 0 and not (tmp_path / "experiments").exists()
+    assert run("--profile", "unknown/model")["scenarios"] == []
+    assert run("--profile", "https://example.org/a/b", "--online", ok=False) is None
+
+
+def test_profile_matches_registered_source_and_preserves_token_counts(service, tmp_path):
+    server, run = service
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/models.yaml").write_text(
+        "models:\n  local: {alias: served, source: org/model}\n"
+    )
+    report = run("--quick", "--role", "coding")
+    sample = report["samples"][0]
+    assert sample["finish_reason"] == "stop"
+    assert sample["prompt_tokens"] == 111 and sample["cached_prompt_tokens"] == 22
+    assert run("--profile", "other/model")["local_reports"] == []
+    hit, = run("--profile", "org/model")["local_reports"]
+    assert hit["max_passed_prompt_tokens"] == 111
+    assert server.count == 1

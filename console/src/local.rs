@@ -29,7 +29,7 @@ struct Entry {
 pub struct Model {
     pub name: String,
     pub runtime: String,
-    bytes: Option<u64>,
+    pub(crate) bytes: Option<u64>,
     pub missing: Vec<String>,
 }
 
@@ -257,9 +257,8 @@ pub fn models(json: bool) -> io::Result<()> {
     }
     Ok(())
 }
-pub fn doctor(json: bool) {
-    let hw = llm_lan_server_recommend::detect();
-    let (os, cpu, available) = match env::consts::OS {
+pub fn system_memory() -> (Option<String>, Option<String>, Option<f64>) {
+    match env::consts::OS {
         "linux" => {
             let cpu = fs::read_to_string("/proc/cpuinfo").ok().and_then(|s| {
                 s.lines()
@@ -292,7 +291,11 @@ pub fn doctor(json: bool) {
             output("vm_stat", &[]).and_then(|s| mac_available(&s)),
         ),
         _ => (None, None, None),
-    };
+    }
+}
+pub fn doctor(json: bool) {
+    let hw = llm_lan_server_recommend::detect();
+    let (os, cpu, available) = system_memory();
     let gpu = if cfg!(target_os = "linux") {
         output(
             "nvidia-smi",
