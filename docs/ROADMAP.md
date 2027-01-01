@@ -57,9 +57,11 @@ Los criterios permanentes son las
       modalidad pendiente, y con RAM suficiente pero VRAM insuficiente.
       Perfil local de dos sesiones de voz sin inferencia. Falta contrastar
       los presupuestos con consumo real y validar más motores y modalidades.
-- [ ] Medición de un motor externo por el proxy sin tomar control del proceso.
-      Comprobar que una identidad ambigua o cambiante impida atribuir el
-      resultado. Conservar evidencia de una prueba válida y otra rechazada.
+- [x] [Medición externa](operations.md#medir-motores-externos) por el proxy
+      Rust. En pruebas locales con motores simulados se validaron la ejecución
+      JSON, el rechazo de catálogo ambiguo antes de enviar tareas, el descarte
+      por cambio de compilación y la selección de contextos equivalentes.
+      Falta contrastar dos motores reales y verificar pesos y plantilla.
 
 **Otros pendientes**
 

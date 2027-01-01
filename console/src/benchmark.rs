@@ -21,10 +21,11 @@ const HELP: &str = "llm-lan benchmark --list [--json]
 llm-lan benchmark --profile MODELO_O_URL [--online] [--lessons ARCHIVO] [--concurrency 1|2|4] [--json]
                   [--engine MOTOR --variant ARTEFACTO --task coding|assistant|agent|automation|voice|vision
                    [--context TOKENS] [--device ram|cuda]]
-llm-lan benchmark [--quick] [--role coding|assistant|agent|automation]
+llm-lan benchmark --identify [--node NOMBRE] [--json]
+llm-lan benchmark [--quick] [--engine MOTOR] [--build VERSION] [--model MODELO] [--role coding|assistant|agent|automation]
                   [--concurrency 1|2|4] [--repeat 1..20] [--transport sse|json]
                   [--max-tokens 1..8192] [--node NOMBRE] [--json]
-llm-lan benchmark --history | --compare [--json]
+llm-lan benchmark --history | --compare | --compare-engines [--json]
 Por defecto se permiten 512 tokens de salida por solicitud.
 La prueba completa ejecuta 3 tareas por rol y 5 rondas. La rápida usa una tarea por rol y una ronda. Solo consulta el proxy activo.";
 
@@ -49,6 +50,11 @@ struct Options {
     json: bool,
     history: bool,
     compare: bool,
+    engines: bool,
+    identify: bool,
+    engine: Option<String>,
+    build: Option<String>,
+    model: Option<String>,
 }
 fn invalid(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, msg)
@@ -59,6 +65,11 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
         json: false,
         history: false,
         compare: false,
+        engines: false,
+        identify: false,
+        engine: None,
+        build: None,
+        model: None,
         settings: Settings {
             suite_version: VERSION,
             role: None,
@@ -73,9 +84,14 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
     let mut args = args.into_iter();
     let mut explicit_repeat = false;
     let mut live = false;
+    let mut workload = false;
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| invalid(HELP));
-        if !matches!(arg.as_str(), "--json" | "--history" | "--compare") {
+        if !matches!(
+            arg.as_str(),
+            "--json" | "--history" | "--compare" | "--compare-engines"
+        ) {
+            workload |= !matches!(arg.as_str(), "--node" | "--identify");
             live = true
         }
         match arg.as_str() {
@@ -87,10 +103,18 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
                 s.role = Some(role)
             }
             "--quick" => s.quick = true,
-            "--node" => options.node = Some(value()?),
+            "--node" if options.node.is_none() => options.node = Some(value()?),
+            "--engine" if options.engine.is_none() => options.engine = Some(value()?),
+            "--build" if options.build.is_none() => options.build = Some(value()?),
+            "--model" if options.model.is_none() => options.model = Some(value()?),
+            "--identify" => options.identify = true,
+            "--compare-engines" if !options.compare => {
+                options.engines = true;
+                options.compare = true;
+            }
             "--json" => options.json = true,
             "--history" => options.history = true,
-            "--compare" => options.compare = true,
+            "--compare" if !options.compare => options.compare = true,
             "--transport" => {
                 s.transport = value()?;
                 if !matches!(s.transport.as_str(), "json" | "sse") {
@@ -122,7 +146,10 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
     if s.quick && !explicit_repeat {
         s.repeat = 1
     }
-    if (options.compare || options.history) && live || options.compare && options.history {
+    if options.identify && workload
+        || (options.compare || options.history) && live
+        || options.compare && options.history
+    {
         return Err(invalid(HELP));
     }
     Ok(options)
@@ -319,9 +346,29 @@ impl Report {
         Ok(())
     }
 }
+fn engine_pair(a: &Report, b: &Report) -> bool {
+    let (x, y) = (&a.identity, &b.identity);
+    x.source.is_some()
+        && y.source.is_some()
+        && x.build.is_some()
+        && y.build.is_some()
+        && x.engine != y.engine
+        && x.node.is_some()
+        && x.node == y.node
+        && x.model == y.model
+        && x.context.is_some()
+        && x.context == y.context
+        && x.slots.is_some()
+        && x.slots == y.slots
+        && x.digest == y.digest
+        && ["platform", "architecture", "memory_gib", "detected_device"]
+            .iter()
+            .all(|k| !a.hardware[*k].is_null() && a.hardware[*k] == b.hardware[*k])
+}
 fn reports(
     limit: usize,
     compare: bool,
+    engines: bool,
     accept: impl Fn(&Report) -> bool,
 ) -> io::Result<Vec<Report>> {
     let mut paths = Vec::new();
@@ -343,9 +390,9 @@ fn reports(
             continue;
         }
         if compare
-            && reports
-                .first()
-                .is_some_and(|latest| latest.settings != r.settings)
+            && reports.first().is_some_and(|latest| {
+                latest.settings != r.settings || (engines && !engine_pair(latest, &r))
+            })
         {
             continue;
         }
@@ -360,8 +407,12 @@ fn history(options: &Options) -> io::Result<()> {
     let reports = reports(
         if options.compare { 2 } else { 20 },
         options.compare,
+        options.engines,
         |_| true,
     )?;
+    if options.engines && reports.len() < 2 {
+        return Err(invalid("Sin pareja para el último informe. Se requieren motores distintos con identidad, nodo, equipo, modelo, contexto y carga comparables."));
+    }
     if options.compare && reports.len() < 2 {
         return Err(invalid(
             "Faltan dos mediciones con la misma batería, rol, modo, transporte y carga.",
@@ -415,6 +466,29 @@ async fn measure(opts: Options) -> io::Result<()> {
     if opts.node.is_some() && opts.node != id.node {
         return Err(invalid("Nodo inesperado. No se enviaron tareas."));
     }
+    if opts.identify {
+        if opts.json {
+            println!("{}", serde_json::to_string(&id)?);
+        } else {
+            println!(
+                "{} · {} · {} · {} · {}",
+                id.node.as_deref().unwrap_or("local"),
+                id.engine,
+                id.build.as_deref().unwrap_or("—"),
+                id.model,
+                id.source.as_deref().unwrap_or("—")
+            );
+        }
+        return Ok(());
+    }
+    if opts.engine.as_ref().is_some_and(|e| e != &id.engine)
+        || opts.build.is_some() && opts.build != id.build
+        || opts.model.as_ref().is_some_and(|m| m != &id.model)
+    {
+        return Err(invalid(
+            "Motor, versión o modelo inesperado. No se enviaron tareas.",
+        ));
+    }
     let s = opts.settings;
     if id.context.is_some_and(|ctx| u64::from(s.max_tokens) >= ctx) {
         return Err(invalid("El límite de salida debe dejar espacio para la entrada en el contexto del motor. Ajusta --max-tokens."));
@@ -441,7 +515,9 @@ async fn measure(opts: Options) -> io::Result<()> {
         .filter(|d| d.status.success())
         .map(|d| String::from_utf8_lossy(&d.stdout)
             .trim()
-            .replace('\n', ", ")));
+            .replace('\n', ", "))
+        .filter(|s| !s.is_empty())
+        .or_else(|| crate::local::system_memory().1));
     let started_unix_ms = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
         .map_err(io::Error::other)?

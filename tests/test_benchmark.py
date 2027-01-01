@@ -24,13 +24,21 @@ class FixtureProxy(BaseHTTPRequestHandler):
         if self.headers.get("Authorization") != "Bearer test-only":
             return self.send_json({}, 401)
         active = "changed" if self.server.mode == "swap" and self.server.count else "served"
+        engine = getattr(self.server, "engine", "test-engine")
+        build = "b2" if self.server.mode == "build_swap" and self.server.count else "b1"
+        info = {"schema_version": 1, "engine": engine, "build": build, "context": 2048, "slots": 1}
         bodies = {
             "/health": {"backend": "up"},
-            "/v1/server": {"node": "llm-lan-test", "public_model": "stable", "backend": "up"},
-            "/v1/models": {"data": [{"id": "stable", "backend_model": active}]},
-            "/runtime": {"status": "ok", "model": active, "backend": "test-engine",
+            "/v1/server": {"backend_local": self.server.mode != "remote", "node": "llm-lan-test", "public_model": "stable", "backend": "up"},
+            "/v1/models": {"data": [{"id": "stable", "backend_model": active, "llm_lan": info}]},
+            "/runtime": {"status": "ok", "model": active, "backend": engine,
+                         "identity_source": "catalog_v1", "build_info": build,
                          "model_path": "/private/fixture", "context": 2048, "slots": 1},
         }
+        if self.server.mode == "ambiguous":
+            bodies["/runtime"]["identity_source"] = "unverified"
+        if self.server.mode == "missing_build":
+            del bodies["/runtime"]["build_info"]
         self.send_json(bodies[self.path])
 
     def do_POST(self):
@@ -44,6 +52,8 @@ class FixtureProxy(BaseHTTPRequestHandler):
             return self.send_json({"error": "busy"}, 429)
         answer = "def fizzbuzz(n): return []" if mode == "wrong" else "[16,4,4]"
         model = "unexpected" if mode == "mismatch" else "served"
+        if mode == "missing_model":
+            model = None
         finish = "length" if mode == "truncated" else "stop"
         if not body["stream"]:
             return self.send_json({"model": model, "choices": [
@@ -126,7 +136,7 @@ def test_output_budget_separates_reports(service):
 
 @pytest.mark.parametrize("mode,error", [
     ("incomplete", "incomplete_sse"), ("truncated", "truncated"), ("busy", "HTTP 429"),
-    ("swap", None), ("mismatch", None),
+    ("swap", None), ("mismatch", None), ("missing_model", None), ("build_swap", None),
 ])
 def test_invalid_samples(service, mode, error):
     server, run = service
@@ -216,3 +226,21 @@ def test_local_variant_unknown_engine(service, tmp_path):
     assert "format_unverified" in result["checks"]
     assert "modality_unverified" in result["checks"]
     assert server.count == 0
+
+
+@pytest.mark.parametrize("mode", ["ambiguous", "missing_build", "remote"])
+def test_unverified_runtime_rejected_before_inference(service, mode):
+    server, run = service
+    server.mode = mode
+    assert run("--quick", ok=False) is None
+    assert server.count == 0 and run("--history") == []
+
+
+def test_check_target_without_generating_load(service):
+    server, run = service
+    identity = run("--identify", "--node", "llm-lan-test")
+    assert identity["source"] == "catalog_v1" and identity["build"] == "b1"
+    for flag in ["--engine", "--build", "--model"]:
+        assert run("--quick", flag, "wrong", ok=False) is None
+    assert run("--identify", "--quick", ok=False) is None
+    assert server.count == 0 and run("--history") == []

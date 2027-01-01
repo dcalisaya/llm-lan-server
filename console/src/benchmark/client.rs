@@ -23,6 +23,10 @@ pub struct Identity {
     pub model: String,
     pub engine: String,
     pub build: Option<String>,
+    #[serde(default)]
+    pub source: Option<String>,
+    #[serde(default)]
+    pub digest: Option<String>,
     pub context: Option<u64>,
     pub slots: Option<u64>,
 }
@@ -30,7 +34,13 @@ pub struct Identity {
 fn required(v: &Value, key: &str) -> io::Result<String> {
     v[key]
         .as_str()
-        .filter(|s| !s.is_empty() && *s != "unknown" && !s.chars().any(char::is_control))
+        .filter(|s| {
+            !s.trim().is_empty()
+                && s.trim() == *s
+                && !s.eq_ignore_ascii_case("unknown")
+                && s.len() <= 256
+                && !s.chars().any(char::is_control)
+        })
         .map(str::to_owned)
         .ok_or_else(|| io::Error::other(format!("Falta el campo {key} en la identidad del proxy")))
 }
@@ -121,9 +131,6 @@ impl Proxy {
             .map_err(|_| {
                 io::Error::other("No se pudo consultar el proxy. Revisa llm-lan status.")
             })?;
-        if path == "/v1/server" && r.status() == 404 {
-            return Ok(Value::Null);
-        }
         if !r.status().is_success() {
             return Err(io::Error::other(format!("{path} · {}", http_error(&r))));
         }
@@ -155,21 +162,59 @@ impl Proxy {
         let node = server["node"].as_str().map(str::to_owned);
         if runtime["status"] != "ok"
             || entry["backend_model"] != model
-            || (!server.is_null()
-                && (server["public_model"] != public_model
-                    || server["backend"] != "up"
-                    || node != services::node()?))
+            || server["backend_local"] != true
+            || server["public_model"] != public_model
+            || server["backend"] != "up"
+            || node != services::node()?
         {
             return Err(io::Error::other(
                 "Identidad inconsistente entre nodo, catálogo y motor. Se cancela la medición.",
             ));
         }
+        let engine = required(&runtime, "backend")?;
+        let build = required(&runtime, "build_info")?;
+        let source = required(&runtime, "identity_source")?;
+        if engine.eq_ignore_ascii_case(&build) {
+            return Err(io::Error::other(
+                "Falta una versión diferenciada del motor.",
+            ));
+        }
+        let mut digest = None;
+        match (self.pid.is_some(), source.as_str()) {
+            (true, "supervisor") if engine == "llama.cpp" => {}
+            (false, "catalog_v1") => {
+                let info = &entry["llm_lan"];
+                if info["schema_version"] != 1
+                    || info["engine"] != engine
+                    || info["build"] != build
+                    || entry["context_length"].as_u64().is_some_and(|n| {
+                        n > 0 && info["context"].is_number() && info["context"] != n
+                    })
+                    || info["context"] != runtime["context"]
+                    || info["slots"] != runtime["slots"]
+                {
+                    return Err(io::Error::other(
+                        "La declaración del catálogo no coincide con el motor.",
+                    ));
+                }
+            }
+            (false, "ollama_api") if engine == "ollama" => {
+                digest = Some(required(&runtime, "digest")?);
+            }
+            _ => {
+                return Err(io::Error::other(
+                    "Identidad del motor sin verificar. Se cancela la medición.",
+                ))
+            }
+        }
         Ok(Identity {
             node,
             public_model,
             model,
-            engine: required(&runtime, "backend")?,
-            build: runtime["build_info"].as_str().map(str::to_owned),
+            engine,
+            build: Some(build),
+            source: Some(source),
+            digest,
             context: runtime["context"].as_u64().filter(|v| *v > 0),
             slots: runtime["slots"].as_u64().filter(|v| *v > 0),
         })
@@ -280,6 +325,9 @@ impl Proxy {
         } else if !out.done || !event.is_empty() || !buffer.is_empty() {
             return Err("incomplete_sse".into());
         }
+        if !out.model_seen {
+            return Err("model_mismatch".into());
+        }
         if !out.finished || out.text.trim().is_empty() {
             return Err("incomplete_answer".into());
         }
@@ -305,6 +353,7 @@ pub struct Sample {
 
 #[derive(Default)]
 struct Answer {
+    model_seen: bool,
     text: String,
     done: bool,
     finished: bool,
@@ -338,6 +387,7 @@ impl Answer {
             return Err("api_error".into());
         }
         if let Some(model) = v["model"].as_str() {
+            self.model_seen = true;
             if model != id.model && model != id.public_model {
                 return Err("model_mismatch".into());
             }

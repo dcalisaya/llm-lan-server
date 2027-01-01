@@ -25,7 +25,13 @@ class Backend(BaseHTTPRequestHandler):
         self.wfile.write(json.dumps(data).encode())
 
     def do_GET(self):
-        if self.path == "/v1/models":
+        if self.path == "/v1/models" and hasattr(self.server, "catalog"):
+            self.reply({"data": self.server.catalog})
+        elif self.path == "/api/ps" and hasattr(self.server, "loaded"):
+            self.reply({"models": self.server.loaded})
+        elif self.path == "/api/version" and hasattr(self.server, "loaded"):
+            self.reply({"version": "1.2.3"})
+        elif self.path == "/v1/models":
             self.reply({"data": [{"id": "stable", "root": "active"},
                                  {"id": "active", "context_length": 4096},
                                  {"id": "other", "root": "active"}]})
@@ -37,6 +43,13 @@ class Backend(BaseHTTPRequestHandler):
 
     def do_POST(self):
         data = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        if hasattr(self.server, "catalog"):
+            assert data["model"] == "active"
+            self.server.requests += 1
+            if self.server.swap:
+                self.server.catalog[0]["llm_lan"]["build"] = "changed"
+            return self.reply({"model": "active", "choices": [
+                {"message": {"content": "[16,4,4]"}, "finish_reason": "stop"}]})
         if data.get("prompt") == "error":
             self.reply({"detail": "busy"}, 429)
         elif data.get("prompt") == "stream":
@@ -59,6 +72,8 @@ def proxy(tmp_path, request):
     (tmp_path / "config/models.yaml").write_text(
         "models:\n  local: {alias: active, path: weights, output_tokens: 128, reasoning: true}\n"
     )
+    if getattr(request, "param", {}).get("LLM_LAN_NODE"):
+        (tmp_path / ".env").write_text("LLM_LAN_NODE=llm-lan-test\n")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
@@ -215,7 +230,7 @@ class Engine(BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200)
         self.end_headers()
-        self.wfile.write(json.dumps({"status":"ok","model_alias":os.environ["MODEL_NAME"]}).encode())
+        self.wfile.write(json.dumps({"status":"ok","model_alias":os.environ["MODEL_NAME"],"build_info":"b-test"}).encode())
 HTTPServer(("127.0.0.1",int(os.environ["LLAMA_PORT"])),Engine).serve_forever()
 PY
 """)
@@ -246,6 +261,7 @@ PY
             cli("stop", "--node", "llm-lan-other", ok=False)
             cli("model", "switch", "missing", ok=False)
             assert client.get("/runtime").json()["model"] == "first"
+            assert json.loads(cli("benchmark", "--identify", "--json"))["source"] == "supervisor"
             cli("model", "switch", "second")
             assert client.get("/runtime").json()["model"] == "second"
             cli("model", "unload")
@@ -260,3 +276,59 @@ PY
             assert client.get("/runtime").json()["model"] == "first"
     finally:
         cli("stop", "--node", "llm-lan-test")
+
+
+def benchmark_cli(client, cwd, *args, ok=True):
+    result = subprocess.run(
+        [BINARY, "benchmark", "--json", *args], cwd=cwd,
+        env={"PATH": os.environ["PATH"], "API_PORT": str(client.base_url.port),
+             "LLM_LAN_NODE": "llm-lan-test", "LLM_LAN_API_KEY": "test"},
+        capture_output=True, text=True, timeout=15,
+    )
+    assert (result.returncode == 0) == ok, result.stderr
+    return json.loads(result.stdout) if result.stdout else None
+
+
+@pytest.mark.parametrize("proxy", [{"LLM_LAN_API_KEY": "test", "LLM_LAN_NODE": "llm-lan-test"}],
+                         indirect=True)
+def test_external_measurement_and_comparison(proxy, tmp_path):
+    client, backend = proxy
+    backend.requests = 0
+    backend.swap = False
+    info = {"schema_version": 1, "engine": "first", "build": "1", "context": 4096, "slots": 1}
+    backend.catalog = [{"id": "active", "llm_lan": info}, {"id": "extra"}]
+
+    def run(*args, ok=True):
+        return benchmark_cli(client, tmp_path, *args, ok=ok)
+
+    args = ("--quick", "--role", "coding", "--transport", "json")
+    assert run(*args, ok=False) is None
+    assert backend.requests == 0
+    backend.catalog.pop()
+    assert run("--identify")["engine"] == "first"
+    first = run(*args, "--engine", "first", "--model", "active", "--build", "1")
+    assert first["summary"][0]["passed"] == 1
+    info.update(engine="second", context=8192)
+    run(*args)
+    assert run("--compare-engines", ok=False) is None
+    info.update(context=4096)
+    run(*args)
+    assert [r["identity"]["engine"] for r in run("--compare-engines")] == ["second", "first"]
+    backend.swap = True
+    assert run(*args, ok=False) is None
+    assert len(run("--history")) == 3 and backend.requests == 4
+
+
+@pytest.mark.parametrize("proxy", [{"LLM_LAN_API_KEY": "test", "LLM_LAN_NODE": "llm-lan-test"}],
+                         indirect=True)
+def test_ollama_requires_live_version_and_digest(proxy, tmp_path):
+    client, backend = proxy
+    (tmp_path / "logs").mkdir(exist_ok=True)
+    (tmp_path / "logs/server.env").write_text("BACKEND=ollama\n")
+    backend.catalog = [{"id": "active"}]
+    backend.loaded = [{"name": "active", "context_length": 4096}]
+    assert benchmark_cli(client, tmp_path, "--identify", ok=False) is None
+    backend.loaded[0]["digest"] = "fixture-digest"
+    identity = benchmark_cli(client, tmp_path, "--identify")
+    assert identity["engine"] == "ollama" and identity["build"] == "1.2.3"
+    assert identity["digest"] == "fixture-digest"

@@ -116,17 +116,22 @@ proxy identifique mal el motor. Si hay dudas, detén la comparación.
 
 ## 4. Autoriza una medición acotada
 
-Cuando el modelo correcto ya esté servido y verificado por el proxy, puedes
-dar una segunda instrucción independiente. Sustituye `llm-lan-ejemplo` por
-el nombre confirmado en `status`.
+Antes de autorizar carga, pide al agente que ejecute
+`bin/llm-lan benchmark --identify --json` y te muestre nodo, motor,
+compilación, modelo y procedencia. Si falla, revisa la
+[identidad del motor](operations.md#medir-motores-externos) y detente.
+Sustituye los valores del ejemplo por los que hayas confirmado.
 
-> En llm-lan-ejemplo autorizo una ronda de coding con una solicitud a la
+> En llm-lan-ejemplo autorizo una ronda de coding para modelo-q4 con
+> motor-ejemplo 1.2.3. Usa una solicitud a la
 > vez y hasta 1024 tokens de salida por tarea. Si cambió el nodo, el motor
 > o el modelo, detente. Usa la batería incluida y conserva el informe.
 > No cambies servicios. Indica qué falló y si hay una comparación válida.
 
 ```sh
-bin/llm-lan benchmark --node llm-lan-ejemplo --role coding --repeat 1 --concurrency 1 --max-tokens 1024 --transport sse --json
+bin/llm-lan benchmark --node llm-lan-ejemplo \
+  --engine motor-ejemplo --build 1.2.3 --model modelo-q4 \
+  --role coding --repeat 1 --concurrency 1 --max-tokens 1024 --transport sse --json
 bin/llm-lan benchmark --history --json
 bin/llm-lan benchmark --compare --json
 ```
@@ -144,7 +149,9 @@ como referencia.
 > primer token, latencia y velocidad. Señala datos ausentes, diferencias
 > entre pruebas y qué experimento resolvería la duda. No ejecutes otra ronda.
 
-`--compare` empareja informes por batería y parámetros de ejecución.
+Para contrastar dos motores usa `bin/llm-lan benchmark --compare-engines --json`.
+Si no hay pareja compatible, pide al agente que explique las diferencias
+del historial. `--compare` empareja informes por batería y parámetros de ejecución.
 Comprueba además hardware, variante, plantilla, contexto, caché y carga
 ajena. Si cambian motor y cuantización juntos, la conclusión se aplica a
 esa combinación. Si una respuesta se corta al límite de salida, propone

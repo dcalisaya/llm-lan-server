@@ -423,3 +423,34 @@ el binario consultado y el presupuesto seleccionado en `memory` y `estimate`.
 La compatibilidad sigue en `unverified` en los tres casos. Si el artefacto no
 figura en los escenarios, el comando devuelve un error sin sustituirlo por
 otra variante.
+
+### Medir motores externos
+
+Ejecuta la consola en el nodo del motor, con el proxy Rust actualizado.
+Para un motor ya activo en loopback, la ruta independiente
+`bin/llm-lan proxy` usa `LLAMA_HOST` y `LLAMA_PORT`. Selecciona un puerto
+de proxy libre en `API_PORT`. Si ya hay un proxy adecuado, reutilízalo.
+El benchmark nunca administra el proceso externo.
+
+1. Consulta `bin/llm-lan benchmark --identify --json`. Lee metadatos sin
+   enviar tareas ni guardar un informe. Comprueba la [fuente de identidad](adapter-contract.md#identidad-de-medición-en-el-proxy-rust).
+   Un proxy antiguo o clásico sin estos campos requiere una ruta compatible.
+2. Al autorizar la carga fija `--node`, `--engine`, `--build` y `--model` con
+   los valores de la consulta. Usa el modelo interno, distinto del alias
+   público si el proxy lo traduce. Cada opción es una condición de ejecución.
+3. La consola contrasta la identidad antes de cada lote y al terminar.
+   Una discrepancia descarta la corrida. Las respuestas JSON o SSE completas
+   deben identificar el modelo al menos una vez. El muestreo de memoria por
+   PID queda en `null` para procesos externos.
+4. Para otro motor repite el flujo con el mismo rol, batería, transporte,
+   rondas, concurrencia y límite de salida. Consulta
+   `bin/llm-lan benchmark --compare-engines --json` para obtener el último
+   informe y el anterior compatible de otro motor, en ese orden.
+
+La comparación entre motores exige nodo, modelo interno, contexto, ranuras,
+plataforma, arquitectura, memoria total y dispositivo detectado coincidentes.
+Exige fuentes y versiones registradas, y que ambos digest coincidan si existen.
+Los informes sin ranuras conocidas, incluidos los actuales de Ollama, quedan
+fuera de esta comparación. `--compare` conserva la comparación general por
+carga. Revisa cuantización, plantilla, caché y actividad ajena antes de
+atribuir diferencias a un motor. El mismo ID puede designar pesos distintos.

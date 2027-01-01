@@ -154,3 +154,44 @@ modelo activo (latente desde la migración: llama.cpp tolera IDs de modelo y
 el smoke usa el ID resuelto del backend; Ollama, estricto, la expuso).
 Corregida con parámetro opcional por defecto (llama.cpp) + prueba de
 regresión.
+
+## Identidad de medición en el proxy Rust
+
+El informe de benchmark v1 añade `identity.source` y `identity.digest`
+opcionales. El historial antiguo se puede leer. Para mediciones nuevas el
+cliente exige `backend_local: true` en `/v1/server`, un modelo público único
+y coincidencia de `backend_model` con el modelo de `/runtime`. El motor y
+su compilación deben estar presentes. El proxy publica `identity_source`
+para distinguir tres fuentes admitidas.
+
+- `supervisor` vincula la sesión gestionada de llama.cpp con el PID observado
+  y la compilación de `/props`. Por sí solo, un protocolo similar a llama.cpp
+  en un servidor externo queda como `protocol_hint`.
+- `ollama_api` usa la ruta de Ollama indicada por el lanzador clásico en
+  `logs/server.env`. Exige un solo modelo en `/api/ps`, su digest y una versión
+  de `/api/version`. El modelo debe coincidir con el catálogo del proxy.
+- `catalog_v1` admite un motor externo por la ruta de catálogo, sin `/props`.
+  El servicio o su adaptador declara un único modelo en `GET /v1/models`
+  con la extensión opcional `llm_lan`. Ejemplo de respuesta del motor.
+
+```json
+{
+  "data": [{
+    "id": "modelo-q4",
+    "llm_lan": {
+      "schema_version": 1,
+      "engine": "motor-ejemplo",
+      "build": "1.2.3",
+      "context": 8192,
+      "slots": 1
+    }
+  }]
+}
+```
+
+La extensión debe reflejar el proceso activo. Usa cadenas para motor y
+compilación, y enteros positivos para contexto y ranuras si se conocen.
+El cliente contrasta el catálogo con una segunda lectura a través de
+`/runtime`. Ambas proceden del mismo servidor. Esta consistencia no
+certifica el binario ni la igualdad de pesos. Una etiqueta heredada de los
+registros o una API OpenAI genérica son insuficientes para medir.

@@ -29,6 +29,7 @@ struct Proxy {
     gate: Option<Arc<AtomicBool>>,
     client: reqwest::Client,
     base: String,
+    backend_local: bool,
     public: String,
     key: String,
     server: Value,
@@ -130,6 +131,7 @@ pub async fn run(managed: bool) -> io::Result<()> {
         gate: gate.clone(),
         client,
         base: format!("http://{backend}"),
+        backend_local: backend.ip().is_loopback(),
         public,
         key,
         server,
@@ -264,7 +266,7 @@ async fn server_info(State(p): State<Shared>) -> Json<Value> {
         None => health(State(p.clone())).await.0["backend"] == "up",
     };
     Json(
-        json!({"schema_version":1,"node":p.node,"public_model":p.public,"backend":if up{"up"}else{"down"}}),
+        json!({"schema_version":1,"node":p.node,"backend_local":p.backend_local,"public_model":p.public,"backend":if up{"up"}else{"down"}}),
     )
 }
 async fn health(State(p): State<Shared>) -> Json<Value> {
@@ -456,6 +458,7 @@ async fn runtime(State(p): State<Shared>) -> Response {
                 "status": "ok",
                 "backend": "llama.cpp",
                 "source": "/props",
+                "identity_source": if p.gate.is_some() {"supervisor"} else {"protocol_hint"},
                 "model": id,
                 "model_name": name,
                 "context": positive(&props["default_generation_settings"]["n_ctx"]).unwrap_or(0),
@@ -473,9 +476,24 @@ async fn runtime(State(p): State<Shared>) -> Response {
     let (backend, source) = match hint.as_deref() {
         Some("ollama") => ("ollama", "/api/ps"),
         Some("mirai") => ("mirai", "/v1/models"),
-        _ => ("splash", "/v1/models"),
+        Some("splash") => ("splash", "/v1/models"),
+        _ => ("unknown", "/v1/models"),
     };
     let v = p.get(source).await.unwrap_or_default();
+    // Only a unique catalog entry may declare an external runtime.
+    if let Some([m]) = v["data"].as_array().map(Vec::as_slice) {
+        let info = &m["llm_lan"];
+        if info["schema_version"] == 1 && m["id"].is_string() {
+            return Json(json!({
+                "schema_version":1, "status":"ok", "source":source,
+                "identity_source":"catalog_v1", "model":m["id"],
+                "backend":info["engine"].as_str(), "build_info":info["build"].as_str(),
+                "context":positive(&info["context"]), "slots":positive(&info["slots"]),
+                "model_path":null
+            }))
+            .into_response();
+        }
+    }
     let item = if backend == "ollama" {
         v["models"]
             .as_array()
@@ -489,7 +507,21 @@ async fn runtime(State(p): State<Shared>) -> Response {
             .iter()
             .find_map(|k| positive(&m[*k]))
             .unwrap_or(0);
+        if backend == "ollama" {
+            if let Some(version) = p.get("/api/version").await {
+                if let Some(build) = version["version"].as_str() {
+                    return Json(json!({
+                        "schema_version":1, "status":"ok","source":source,
+                        "identity_source":"ollama_api","backend":backend,"model":id,
+                        "build_info":build,"context":context,"slots":null,"model_path":null,
+                        "digest":m["digest"].as_str()
+                    }))
+                    .into_response();
+                }
+            }
+        }
         return Json(json!({
+            "identity_source":"unverified",
             "schema_version": 1, "status": "ok", "backend": backend, "source": source,
             "model": id, "context": context, "slots": 1, "model_path": null,
             "build_info": (backend == "splash").then_some("Splash")
@@ -531,6 +563,7 @@ async fn models_view(State(p): State<Shared>) -> Json<Value> {
     let context = [
         &props["default_generation_settings"]["n_ctx"],
         &entry["context_length"],
+        &entry["llm_lan"]["context"],
         &entry["max_context_length"],
         &entry["meta"]["context_length"],
         &meta["context"],
