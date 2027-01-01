@@ -9,12 +9,13 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from dotenv import load_dotenv
+
+from .envfile import inject_env_file
 from .files import usable_file
 
-load_dotenv()
-
 ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+
+inject_env_file(ROOT_DIR / ".env")
 CONFIG_DIR = ROOT_DIR / "config"
 
 

@@ -1,0 +1,20 @@
+{
+  "cases": [
+    {"name": "basic", "input": "API_HOST=127.0.0.1\nAPI_PORT=8082\n", "expected": {"API_HOST": "127.0.0.1", "API_PORT": "8082"}},
+    {"name": "comment_and_blank", "input": "# comment\n\n   # indented comment\nKEY=value\n", "expected": {"KEY": "value"}},
+    {"name": "comment_with_equals", "input": "# KEY=ignored\nKEY=real\n", "expected": {"KEY": "real"}},
+    {"name": "spaces_around_key_and_value", "input": "  KEY  =  value  \n", "expected": {"KEY": "value"}},
+    {"name": "duplicate_last_wins", "input": "KEY=first\nKEY=second\n", "expected": {"KEY": "second"}},
+    {"name": "quotes", "input": "A=\"double\"\nB='single'\n", "expected": {"A": "double", "B": "single"}},
+    {"name": "quote_mismatch_preserved", "input": "A='abc\"\nB=\"abc'\n", "expected": {"A": "'abc\"", "B": "\"abc'"}},
+    {"name": "nested_quotes_only_outer", "input": "A=\"\"x\"\"\n", "expected": {"A": "\"x\""}},
+    {"name": "single_quote_char", "input": "A='\n", "expected": {"A": "'"}},
+    {"name": "quoted_empty", "input": "A=\"\"\n", "expected": {"A": ""}},
+    {"name": "value_with_spaces_inside_quotes", "input": "A=\" a b \"\n", "expected": {"A": " a b "}},
+    {"name": "empty_value", "input": "KEY=\n", "expected": {"KEY": ""}},
+    {"name": "no_equals_skipped", "input": "NO_EQUALS\nKEY=value\n", "expected": {"KEY": "value"}},
+    {"name": "invalid_keys_skipped", "input": "1BAD=x\nBAD-NAME=x\nBAD KEY=x\n=noval\nOK_KEY=x\n", "expected": {"OK_KEY": "x"}},
+    {"name": "crlf", "input": "A=one\r\nB=two\r\n", "expected": {"A": "one", "B": "two"}},
+    {"name": "value_with_equals", "input": "A=b=c\n", "expected": {"A": "b=c"}}
+  ]
+}

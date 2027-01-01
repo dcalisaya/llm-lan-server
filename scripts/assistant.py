@@ -45,8 +45,8 @@ import yaml
 
 from src.lab.hardware import detect_hardware
 from src.server.config import api_key, get_server_config
-from dotenv import dotenv_values
 from src.server.engine import resolve_engine as _resolve_engine
+from src.server.envfile import read_env_file
 from src.server.files import usable_file
 
 CONFIG_DIR = PROJECT_DIR / "config"
@@ -420,7 +420,7 @@ def _is_loopback_host(host):
 
 def _read_api_key(project_dir=PROJECT_DIR):
     """Read the configured credential without logging it."""
-    return api_key(dotenv_values(Path(project_dir) / ".env", interpolate=False))
+    return api_key(read_env_file(Path(project_dir) / ".env"))
 
 
 def default_proxy_starter(api_host, api_port, project_dir=PROJECT_DIR):

@@ -42,17 +42,17 @@ def _project_root() -> Path:
 def _ensure_dotenv() -> None:
     """Load ``.env`` into the environment once, without overriding real env.
 
-    ``load_dotenv`` never clobbers variables that are already set, so an
-    explicit ``LLAMA_CPP_PATH`` from the caller always wins.
+    A non-empty value already set by the caller always wins; an empty
+    external value counts as unset (ADR-005 D2).
     """
     global _dotenv_loaded
     if _dotenv_loaded:
         return
     _dotenv_loaded = True
     try:
-        from dotenv import load_dotenv
+        from src.server.envfile import inject_env_file
 
-        load_dotenv(_project_root() / ".env")
+        inject_env_file(_project_root() / ".env")
     except ImportError:
         pass
 

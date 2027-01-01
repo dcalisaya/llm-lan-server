@@ -19,8 +19,9 @@ criterios, rompería esa cobertura.
 
 Un componente Python puede retirarse solo cuando se cumplen **todos**:
 
-1. **Paridad funcional verificada en Rust** para cada motor y caso que hoy
-   cubre el Python (llama.cpp, splash, mirai, ollama), no solo el caso base.
+1. **Paridad funcional verificada en Rust** para el núcleo (llama.cpp y
+   los motores OpenAI-compatibles de catálogo splash/mirai), no solo el
+   caso base. **Ollama queda fuera de este criterio** (ver D1.1).
    La paridad se demuestra con pruebas de contrato equivalentes a las que hoy
    cubren el componente, no con inspección visual.
 2. **Paridad de contrato externo**: mismo `schema_version`, mismas rutas,
@@ -43,7 +44,7 @@ en la documentación; no se duplica la lógica en Rust «por si acaso».
 
 | Componente Python | Retirable hoy | Bloqueo |
 |---|---|---|
-| `src/server/app.py` (proxy FastAPI) | No | `adapters.py` es la única interpretación de Ollama/Splash; falta paridad demostrada de `/runtime` en los cuatro motores |
+| `src/server/app.py` (proxy FastAPI) | No | Falta paridad demostrada de `/runtime` en los motores del núcleo (llama.cpp, splash, mirai); la paridad de Ollama condiciona solo `adapters.py`, ver D1.1 |
 | `scripts/console.py` | No | Menú de texto y selección multi-runtime; el supervisor Rust solo cubre llama.cpp |
 | `scripts/status.py` | No | Único que reporta resolución de motor (ADR-001 D1) y salud por adaptador |
 | `src/lab/` | No | Panel y hardware sin equivalente Rust |
@@ -52,23 +53,48 @@ en la documentación; no se duplica la lógica en Rust «por si acaso».
 | `src/server/engine.py` | No | Resolver D1 compartido por shell, consola, Lab y `status.py` |
 | `workflows/coding/complete.py` | Sí, retirado | Ver D3 |
 
-## D2 — Lectores canónicos de `.env` y archivos `KEY=value`
+### D1.1 — Ollama es compatibilidad externa, no núcleo
+
+Ollama gestiona su propia biblioteca de modelos y ciclo de vida (descargas,
+`ollama serve`, retención); llm-lan solo lo **consulta** a través de la
+API externa (`/api/ps`, `/api/show`) y lo expone en el catálogo. Por tanto:
+
+- Ningún componente del núcleo (supervisor, proxy, descubrimiento,
+  benchmark, recomendador) se bloquea, ni se retrasa su retirada de Python,
+  por la paridad de Ollama.
+- La paridad de Ollama se registra por separado y solo condiciona la
+  retirada de `src/server/adapters.py` y de la ruta `LLM_LAN_PROXY=python`.
+- El supervisor Rust no debe adquirir el ciclo de vida de Ollama; su
+  integración se mantiene como lectura externa, con su estado degradado
+  explícito, y su arranque sigue siendo responsabilidad de `ollama`.
+
+## D2 — Contrato común de lectura de `.env` y archivos `KEY=value`
 
 La lectura de `.env` estaba duplicada en 10 launchers shell (8 bucles
 idénticos y 2 `source` crudos que ejecutaban el archivo como shell) y en 3
 lectores Python con semánticas distintas (comentarios ignorados en uno, no en
-otro; recorte de comillas en unos, no en otros). Desde esta decisión hay dos
-únicos lectores, uno por lenguaje:
+otro; recorte de comillas en unos, no en otros). Los tres lenguajes
+implementan ahora **el mismo contrato**, verificado contra el fixture
+compartido `tests/fixtures/env_conformance.json`:
 
-- **Shell:** `scripts/load-env.sh::load_env_file <archivo>`. Nunca ejecuta el
-  archivo: salta líneas en blanco, comentarios, líneas sin `=` y claves no
-  válidas; recorta espacios y una pareja de comillas envolventes; la variable
-  ya definida y no vacía en el entorno del llamante gana sobre el archivo;
-  un archivo ausente es un no-op.
-- **Python:** `src/server/envfile.py::read_env_file <Path>`. Misma
-  normalización (comentarios, recorte, comillas); la última entrada gana, que
-  es la semántica de diccionario. Usado por `scripts/console.py`,
-  `scripts/status.py` y `scripts/smoke.py` (para `logs/server.env`).
+| Aspecto | Regla |
+|---|---|
+| Blancos, comentarios y sin `=` | Se ignoran (comentario: primer carácter no blanco `#`) |
+| Clave | Se recorta; debe ser identificador `[A-Za-z_][A-Za-z0-9_]*`, si no se ignora |
+| Valor | Se recorta; se quita **exactamente una** pareja coincidente de comillas; pares desiguales o anidados conservan el resto |
+| Duplicados | Gana la **última** ocurrencia |
+| Vacío | `KEY=` produce `""` |
+| Precedencia | Un valor externo **no vacío** gana al archivo; un valor externo vacío cuenta como no definido |
+| Ejecución | El archivo solo se parsea, nunca se ejecuta |
+
+Implementaciones: `scripts/load-env.sh::load_env_file` (Shell),
+`src/server/envfile.py::parse_env_text`/`read_env_file` (Python, usado
+también por `console.py`, `status.py` y `smoke.py`) y
+`rust/console/src/local.rs::parse_env` (Rust). El parseo es puro en los
+tres; la precedencia del entorno se aplica en la capa que carga
+(`inject_env_file`, `load_env_file` y el filtro `!s.is_empty()` en cada
+`env::var` Rust). `python-dotenv` se eliminó: `config.py`, `engine.py` y
+`assistant.py` usan el lector canónico.
 
 `listener-guard.sh` **no** se fusiona con estos lectores ni con
 `port-guard.sh`: su responsabilidad es la propiedad y verificación de PID

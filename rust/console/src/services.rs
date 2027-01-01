@@ -87,8 +87,10 @@ impl Plan {
             serde_yaml_ng::from_reader(File::open("config/server.yaml")?)
                 .map_err(|_| io::Error::other("Revisa config/server.yaml"))?;
         let resolve = |key: &str, field: &str, default: u16| {
+            // Empty external values count as unset (ADR-005 D2).
             let raw = env::var(key)
                 .ok()
+                .filter(|s| !s.is_empty())
                 .or_else(|| local::setting(&file, key))
                 .unwrap_or_else(|| {
                     config["server"][field]
@@ -255,6 +257,7 @@ impl Session {
             let file = fs::read_to_string(".env").unwrap_or_default();
             env::var("API_HOST")
                 .ok()
+                .filter(|s| !s.is_empty())
                 .or_else(|| local::setting(&file, "API_HOST"))
                 .and_then(|s| s.parse::<std::net::IpAddr>().ok())
                 .filter(|ip| !ip.is_unspecified() && !ip.is_loopback())

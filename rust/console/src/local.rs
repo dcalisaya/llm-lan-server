@@ -103,12 +103,55 @@ pub fn inventory(path: &Path) -> io::Result<Vec<Model>> {
     Ok(models)
 }
 
+/// Shared env-file contract (ADR-005 D2): skip blanks, comments,
+/// lines without `=` and non-identifier keys; trim key and value;
+/// remove exactly one matching pair of quotes; last occurrence wins.
+/// Exercised against tests/fixtures/env_conformance.json alongside
+/// the Shell and Python implementations. Precedence over a non-empty
+/// external environment is applied by callers, not here.
+pub(crate) fn parse_env(text: &str) -> Vec<(String, String)> {
+    let mut entries: Vec<(String, String)> = Vec::new();
+    for raw in text.lines() {
+        let line = raw.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let key = key.trim();
+        let valid = !key.is_empty()
+            && key
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !valid {
+            continue;
+        }
+        let value = value.trim();
+        let value = if value.len() >= 2
+            && value.starts_with(['\'', '"'])
+            && value.ends_with(value.chars().next().unwrap())
+        {
+            &value[1..value.len() - 1]
+        } else {
+            value
+        };
+        if let Some(entry) = entries.iter_mut().find(|(k, _)| *k == key) {
+            entry.1 = value.to_string();
+        } else {
+            entries.push((key.to_string(), value.to_string()));
+        }
+    }
+    entries
+}
+
 pub fn setting(text: &str, key: &str) -> Option<String> {
-    text.lines()
-        .filter_map(|line| line.trim().split_once('='))
-        .filter(|(k, _)| *k == key)
-        .map(|(_, v)| v.trim().trim_matches(['\'', '"']).to_string())
-        .next_back()
+    parse_env(text)
+        .into_iter()
+        .find(|(k, _)| k == key)
+        .map(|(_, v)| v)
 }
 fn proxy() -> (String, Option<String>) {
     let file = fs::read_to_string(".env").unwrap_or_default();
@@ -371,6 +414,27 @@ fn mac_available(s: &str) -> Option<f64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_env_matches_shared_conformance_fixture() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/env_conformance.json"))
+                .expect("valid fixture");
+        for case in fixture["cases"].as_array().expect("cases") {
+            let name = case["name"].as_str().unwrap();
+            let parsed = parse_env(case["input"].as_str().unwrap());
+            let mut expected: Vec<(String, String)> = case["expected"]
+                .as_object()
+                .unwrap()
+                .iter()
+                .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_string()))
+                .collect();
+            let mut actual = parsed.clone();
+            expected.sort();
+            actual.sort();
+            assert_eq!(actual, expected, "case {name}");
+        }
+    }
 
     #[test]
     fn mac_memory_uses_page_size() {
