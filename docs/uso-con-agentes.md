@@ -38,10 +38,20 @@ estas consultas sin cargar el modelo.
 bin/llm-lan status --json
 bin/llm-lan doctor --json
 bin/llm-lan engines --json
+bin/llm-lan models discover --json
 bin/llm-lan benchmark --list --json
 bin/llm-lan benchmark --history --json
 bin/llm-lan benchmark --profile openbmb/MiniCPM-o-5_5 --concurrency 2 --json
 ```
+
+Si tienes pesos fuera de `models/`, indica al agente los directorios que
+puede consultar. Por ejemplo, para [inspeccionar variantes](operations.md#descubrir-modelos-locales-y-componentes)
+sin abrir una sesión de inferencia puedes pedirle lo siguiente.
+
+> Ejecuta `bin/llm-lan models inspect qwen4 --hf-cache --path /ruta/modelos --json`.
+> Separa las variantes por origen y revisión. Distingue pesos principales,
+> auxiliares y fragmentos faltantes. Indica qué queda por verificar antes
+> de estimar memoria. No modifiques el registro.
 
 El [inventario de motores](operations.md#descubrir-motores-sin-iniciarlos)
 distingue ejecutables y servicios. Para investigar una iniciativa nueva,

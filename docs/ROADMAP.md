@@ -68,13 +68,15 @@ Los criterios permanentes son las
       Mostrar por qué se descarta cada pareja y registrar la plantilla y
       la política de razonamiento antes de comparar resultados.
 
-- [ ] Inventario multiformato para la pregunta 1. En registros temporales
-      el perfil contó un fragmento Safetensors de 4,17 GiB de un conjunto
-      EXL3 de 52,11 GiB y omitió un PLE de 20,27 GiB asociado a Strata.
-      Validar índices, archivos ausentes y snapshots de Hugging Face.
-      Separar pesos principales, proyectores y borradores. Distinguir formato
-      de archivo, cuantización y motor. Mostrar tamaño en disco por componente
-      sin asumir que todos residen en VRAM.
+- [x] [Inventario multiformato](operations.md#descubrir-modelos-locales-y-componentes)
+      para la pregunta 1. En Linux, Qwen4 se identificó en FITQ, Strata
+      (10,70 GiB principales y 21,45 GiB auxiliares) y EXL3 (13 fragmentos,
+      52,11 GiB). En macOS se distinguieron dos variantes GGUF en snapshots
+      y un borrador sin pesos principales. Las pruebas cubren índices
+      incompletos, enlaces externos y asociaciones ambiguas.
+- [ ] Integrar los conjuntos en viabilidad. Verificar metadatos internos
+      del modelo y la distribución de componentes entre RAM y VRAM antes
+      de presupuestar el contexto.
 
 **Otros pendientes**
 

@@ -352,6 +352,58 @@ El proxy Rust ofrece `GET /v1/server` con la misma autenticación que
 Verifica la salud actual con `/health` y la respuesta final con una inferencia.
 La API HTTP no permite detener procesos.
 
+## Descubrir modelos locales y componentes
+
+```sh
+bin/llm-lan models discover
+bin/llm-lan models discover --hf-cache --json
+bin/llm-lan models inspect qwen4 --path /ruta/modelos --path /ruta/archivo --hf-cache --json
+```
+
+`models` conserva la consulta del registro de ejecución. `discover` examina
+`models/` si no indicas orígenes. Cada `--path` añade un directorio y
+`--hf-cache` añade los snapshots locales de Hugging Face. El orden de búsqueda
+de la caché es `HF_HUB_CACHE`, `HF_HOME/hub` y `~/.cache/huggingface/hub`.
+Para repetir una consulta con `inspect`, incluye los mismos orígenes.
+El filtro ignora mayúsculas, espacios y signos al buscar en los nombres y
+rutas relativas. Una consulta puede devolver varias variantes.
+
+Ambos comandos son locales y de solo lectura. No modifican el registro ni
+cargan pesos en un motor. Se omiten carpetas ocultas, entornos comunes y
+directorios enlazados. Se aceptan enlaces de archivos dentro del origen,
+incluidos los que apuntan a blobs de la caché. La profundidad máxima es 16.
+Los metadatos JSON se limitan a 32 MiB por archivo o cabecera.
+
+### Esquema de inventario v1
+
+`roots` enumera los tipos de origen por orden de entrada sin repetir raíces
+idénticas. `skipped` cuenta incidencias del recorrido, incluidos enlaces
+rotos o externos. Cada elemento de `artifacts` contiene el índice `root`
+desde cero, `directory` relativo, `name`, repositorio y revisión cuando
+procedan, arquitectura y cuantización cuando estén declaradas.
+
+| Estado | Interpretación |
+| --- | --- |
+| `unverified` | Hay pesos aparentes. Falta confirmar integridad y compatibilidad. |
+| `auxiliary_only` | Solo se encontraron componentes auxiliares. |
+| `metadata_only` | Snapshot sin pesos reconocidos. |
+| `needs_review` | Consulta `issues` para localizar fragmentos faltantes, cabeceras inválidas o asociaciones ambiguas. |
+
+En `components`, revisa `file`, `format`, `role`, `bytes` y `header`.
+La inspección básica de cabeceras cubre GGUF, Safetensors, FITQ y Strata.
+EXL3 se reconoce mediante la configuración de cuantización. Un índice
+Safetensors agrupa los fragmentos de su mapa de pesos sin contar dos veces
+el mismo nombre. El nombre del archivo o directorio permite sugerir funciones
+como proyector, borrador, PLE, visión y MTP. Las asociaciones por ubicación
+son heurísticas. Si varias variantes comparten carpeta, se separan los
+auxiliares ambiguos.
+
+`weight_bytes` y `auxiliary_bytes` expresan tamaños lógicos de archivos.
+Un blob compartido puede aparecer en varias revisiones. No sumes estas
+cifras para calcular ocupación física o VRAM. El inventario aún no alimenta
+automáticamente `benchmark --profile`. Para perfilar una variante local
+comprueba antes el registro, los componentes y su distribución en memoria.
+
 ## Perfilar antes de medir
 
 ```sh

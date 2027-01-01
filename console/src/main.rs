@@ -4,6 +4,7 @@ use ratatui::{
     prelude::*,
     widgets::{Block, BorderType, List, ListItem, ListState, Paragraph, Wrap},
 };
+mod artifacts;
 mod benchmark;
 mod discovery;
 mod local;
@@ -270,6 +271,14 @@ fn main() -> io::Result<()> {
             return llm_lan_server_recommend::run(args.collect(), false).map_err(io::Error::other);
         }
         let options: Vec<_> = args.collect();
+        if command == "models"
+            && matches!(
+                options.first().map(String::as_str),
+                Some("discover" | "inspect" | "--help" | "-h")
+            )
+        {
+            return artifacts::run(options);
+        }
         if matches!(
             command.as_str(),
             "start"
