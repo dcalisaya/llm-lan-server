@@ -22,11 +22,13 @@ env/
 /config/models.yaml
 /config/models.yaml.bak*
 /server.env
-/recommender/target/
 
 /.engines/
 
+/rust/target/
+# Local build outputs from before the workspace migration.
 /console/target/
+/recommender/target/
 /.rust-build.*/
 /bin/llm-lan
 /bin/llm-lan.new

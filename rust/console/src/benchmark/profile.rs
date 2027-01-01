@@ -333,7 +333,7 @@ fn profile(
     request: Option<Request>,
     bundle: Option<Bundle>,
 ) -> io::Result<Value> {
-    let data: Value = serde_json::from_str(include_str!("../../../profiles/evidence.json"))?;
+    let data: Value = serde_json::from_str(include_str!("../../../../profiles/evidence.json"))?;
     let mut card = data["models"][id].clone();
     if let Some(b) = &bundle {
         card = json!({"config":b.config});
@@ -379,7 +379,7 @@ fn profile(
     };
     let hw = llm_lan_server_recommend::detect();
     let (_, cpu, available) = local::system_memory();
-    let catalog: Value = serde_json::from_str(include_str!("../../../profiles/hardware.json"))?;
+    let catalog: Value = serde_json::from_str(include_str!("../../../../profiles/hardware.json"))?;
     let reserve = hw.memory_gib.and_then(|n| {
         catalog["profiles"]
             .as_array()?
@@ -757,7 +757,7 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
                     "read_only":["--profile","--list","--history","--compare"],
                     "measurement_requires":"running_proxy_and_model",
                     "bundled_profiles":serde_json::from_str::<Value>(
-                        include_str!("../../../profiles/evidence.json")
+                        include_str!("../../../../profiles/evidence.json")
                     )?["models"].as_object().unwrap().keys().collect::<Vec<_>>()
                 })
             )

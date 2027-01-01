@@ -90,7 +90,17 @@ make status    # estado de servicios, modelo y puertos
 
 Consola Rust (si `bin/llm-lan` está construido): `bin/llm-lan start
 <modelo>`, `status`, `restart`, `stop`, `doctor`, `models`. Para
-compilarla: `make console-build`.
+compilarla, ejecuta `make console-build`.
+
+El [workspace de Rust](rust/Cargo.toml) agrupa la consola y el proxy en
+`rust/console/` y el recomendador en `rust/recommender/`. Ambos comparten
+`rust/Cargo.lock` y `rust/target/`. Desde la raíz puedes compilar y probar los
+dos paquetes con un solo manifiesto.
+
+```sh
+cargo build --locked --workspace --manifest-path rust/Cargo.toml
+cargo test --locked --workspace --manifest-path rust/Cargo.toml
+```
 
 ## Administración
 

@@ -44,7 +44,7 @@ comments, and docstrings in English; write user guides in Spanish.
 
 - Product direction lives in `docs/PRODUCT_VISION.md`; the engineering framework
   for autonomous initiatives is `MASTER_PROMPT.md`. User guides are in Spanish; keep the documentation set pruned (README + docs/ only; no local journals or duplicate design docs).
-- Rust recommendation engine and console/proxy: `recommender/` and `console/`.
+- Rust recommendation engine and console/proxy: `rust/recommender/` and `rust/console/` (shared Cargo workspace in `rust/`).
 - Python API fallback, Lab, and runtime integration: `src/` and `scripts/`.
 - Keep recommendation input and output schemas documented and versioned.
 - Keep macOS Apple Silicon and Linux x86_64 behavior explicit; report unknown

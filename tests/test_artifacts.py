@@ -7,7 +7,7 @@ import subprocess
 
 import pytest
 
-BIN = Path(os.getenv("LLM_LAN_BIN", "console/target/debug/llm-lan")).resolve()
+BIN = Path(os.getenv("LLM_LAN_BIN", "rust/target/debug/llm-lan")).resolve()
 pytestmark = pytest.mark.skipif(not BIN.is_file(), reason="Build the Rust console first")
 
 

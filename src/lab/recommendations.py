@@ -8,7 +8,7 @@ def recommendations(root):
     binary = root / "bin/llm-lan"
     command = [str(binary), "recommend"]
     if not binary.is_file():
-        binary = root / "recommender/target/release/llm-lan-server-recommend"
+        binary = root / "rust/target/release/llm-lan-server-recommend"
         command = [str(binary)]
     recommendation = None
     if binary.is_file():

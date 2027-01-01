@@ -10,6 +10,12 @@ Los criterios permanentes son las
 
 **Implementado**
 
+- Preguntas 3 y 5. El workspace de Rust comparte dependencias fijadas entre
+  la consola y el recomendador. En macOS se verificaron la compilación en
+  una copia aislada y el Lab con el recomendador independiente. Quedan
+  pendientes la comprobación en Linux y el ciclo completo hasta `SERVICE_READY`
+  con esta estructura.
+
 - Proxy OpenAI-compatible (Rust integrado, Python como respaldo), JSON y
   SSE, autenticación y alias público estable.
 - Resolvedor compartido de llama.cpp (entorno → registro → `PATH` →

@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
-BINARY = ROOT / "recommender/target/release/llm-lan-server-recommend"
+BINARY = ROOT / "rust/target/release/llm-lan-server-recommend"
 COMMAND = [str(BINARY)]
 if (ROOT / "bin/llm-lan").is_file():
     BINARY = ROOT / "bin/llm-lan"

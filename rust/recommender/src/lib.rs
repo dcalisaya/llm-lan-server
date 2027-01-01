@@ -209,7 +209,7 @@ mod tests {
     use super::{profile_views, provenance, select_profile, Catalog, ProfileView};
 
     fn profiles() -> Catalog {
-        serde_json::from_str(include_str!("../../profiles/hardware.json")).unwrap()
+        serde_json::from_str(include_str!("../../../profiles/hardware.json")).unwrap()
     }
 
     #[test]

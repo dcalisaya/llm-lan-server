@@ -1,6 +1,6 @@
 # Esquemas del recomendador (v1)
 
-El recomendador Rust (`recommender/`, binario `llm-lan-server-recommend`)
+El recomendador Rust (`rust/recommender/`, binario `llm-lan-server-recommend`)
 consume un catálogo de perfiles y produce recomendaciones de memoria. Los dos
 esquemas están versionados: campos aditivos mantienen la versión; un cambio
 incompatible (eliminar, renombrar o cambiar la semántica de un campo) sube

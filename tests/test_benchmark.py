@@ -11,7 +11,7 @@ import threading
 import pytest
 
 
-BINARY = Path(os.getenv("LLM_LAN_BIN", "console/target/debug/llm-lan")).resolve()
+BINARY = Path(os.getenv("LLM_LAN_BIN", "rust/target/debug/llm-lan")).resolve()
 pytestmark = pytest.mark.skipif(not BINARY.is_file(), reason="Build the Rust console first")
 
 

@@ -13,13 +13,13 @@ setup-local: ## Prepare the proxy and model registry without building llama.cpp
 
 lab: ## Serve the local hardware and runtime diagnostics panel
 	@if [ ! -x .venv/bin/python ]; then printf '%s\n' 'Ejecuta make setup-local para preparar LLM LAN Server.'; exit 1; fi
-	@if [ -x bin/llm-lan ] || [ -x recommender/target/release/llm-lan-server-recommend ]; then :; elif command -v cargo >/dev/null 2>&1; then cargo build --release --manifest-path recommender/Cargo.toml; else printf '%s\n' 'Rust/cargo no está instalado; el Lab abrirá sin recomendaciones. Instala Rust para habilitarlas.'; fi
+	@if [ -x bin/llm-lan ] || [ -x rust/target/release/llm-lan-server-recommend ]; then :; elif command -v cargo >/dev/null 2>&1; then cargo build --release --manifest-path rust/Cargo.toml -p llm-lan-server-recommend --locked; else printf '%s\n' 'Rust/cargo no está instalado; el Lab abrirá sin recomendaciones. Instala Rust para habilitarlas.'; fi
 	@.venv/bin/python -m src.lab.panel
 
 recommend: ## Recommend a model and runtime for this machine
 	@if [ -x bin/llm-lan ]; then exec bin/llm-lan recommend $(ARGS); \
-	elif [ -x recommender/target/release/llm-lan-server-recommend ]; then exec recommender/target/release/llm-lan-server-recommend $(ARGS); \
-	else cargo run --release --quiet --manifest-path recommender/Cargo.toml -- $(ARGS); fi
+	elif [ -x rust/target/release/llm-lan-server-recommend ]; then exec rust/target/release/llm-lan-server-recommend $(ARGS); \
+	else cargo run --release --quiet --manifest-path rust/Cargo.toml -p llm-lan-server-recommend --locked -- $(ARGS); fi
 
 start: ## Start a local model with guided defaults
 	@if [ ! -x .venv/bin/python ]; then printf '%s\n' 'Ejecuta make setup-local para preparar LLM LAN Server.'; exit 1; fi
@@ -46,7 +46,7 @@ models: ## List configured models and local availability
 .PHONY: console-classic console-build
 console-build: ## Build the Rust console and recommender explicitly
 	@set -eu; build=$$(mktemp -d); trap 'rm -rf "$$build"' EXIT; \
-	cargo build --locked --release --manifest-path console/Cargo.toml --target-dir "$$build"; \
+	cargo build --locked --release --manifest-path rust/Cargo.toml -p llm-lan --target-dir "$$build"; \
 	mkdir -p bin; install -m 755 "$$build/release/llm-lan" bin/llm-lan.new; \
 	mv -f bin/llm-lan.new bin/llm-lan
 
