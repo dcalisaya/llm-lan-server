@@ -1,0 +1,137 @@
+# Cómo evaluar un modelo con un agente y llm-lan
+
+Tú eliges la tarea y el equipo. El agente consulta la evidencia con `llm-lan`,
+explica qué queda por comprobar y espera tu decisión antes de generar carga.
+Puedes empezar con este mensaje.
+
+> Quiero usar https://huggingface.co/openbmb/MiniCPM-o-5_5 como asistente
+> de voz en este equipo, con dos conversaciones simultáneas. Usa
+> `llm-lan benchmark` para revisar el historial y estimar los límites.
+> Distingue lo medido aquí, lo publicado y lo estimado. ¿Qué impediría
+> probarlo? Trabaja sin conexión, sin instalar, descargar, iniciar ni
+> detener servicios. Detente después del diagnóstico.
+
+## 1. Decide qué puede ver el agente
+
+- **Agente con terminal en el nodo.** Pídele que ejecute los comandos desde
+  la raíz del proyecto. Si el agente usa el mismo motor que vas a evaluar,
+  sus consultas compiten por recursos. Para medir, usa un controlador aparte
+  y deja el motor libre de otras solicitudes.
+- **Agente externo con herramientas.** Confirma dónde ejecuta los comandos.
+  La salida puede viajar al proveedor. Limita el acceso a los datos que
+  quieras compartir. Si necesitas mantenerlos locales, usa la opción siguiente.
+- **Chat sin acceso al equipo.** Ejecuta tú las consultas. Comparte solo
+  plataforma, memoria, variante, versión del motor, escenarios y resultados
+  relevantes. Omite direcciones, rutas, identificadores privados, claves,
+  archivos de configuración y registros completos.
+
+El historial pertenece al directorio de trabajo de cada instalación. Para
+comparar dos equipos, consulta ambos por separado. `--node` comprueba la
+identidad esperada durante la medición. La conexión al equipo se hace aparte.
+
+## 2. Revisa lo que ya se sabe
+
+Con la [consola compilada](../README.md#uso), el agente puede ejecutar
+estas consultas sin cargar el modelo.
+
+```sh
+bin/llm-lan status --json
+bin/llm-lan doctor --json
+bin/llm-lan engines --json
+bin/llm-lan benchmark --list --json
+bin/llm-lan benchmark --history --json
+bin/llm-lan benchmark --profile openbmb/MiniCPM-o-5_5 --concurrency 2 --json
+```
+
+`engines` busca compilaciones CUDA en rutas conocidas. Una lista vacía deja
+abierta la posibilidad de otras instalaciones. `--list` muestra las tareas
+reutilizables. Antes de escribir pruebas nuevas, revisa qué evalúan y cómo
+se califican. Para aprovechar notas locales autorizadas, añade
+`--lessons RUTA_DE_NOTAS` al perfil y comprueba la variante en las líneas
+indicadas. Una coincidencia por nombre es solo una pista.
+
+Si aceptas consultar fuentes públicas, indica al agente qué ID puede enviar.
+
+> Consulta Hugging Face para ese repositorio público. Cita la fuente, la
+> tarea, la variante y el equipo de referencia. Si falta algún dato, márcalo
+> como desconocido. ¿Qué evidencia cambia tu recomendación?
+
+```sh
+bin/llm-lan benchmark --profile openbmb/MiniCPM-o-5_5 --concurrency 2 --online --json
+```
+
+El [perfil](operations.md#perfilar-antes-de-medir) consulta metadatos y
+evaluaciones disponibles con `--online`. No descarga pesos. Para cada
+contexto, revisa la reserva del sistema, los pesos, la memoria adicional del
+motor y la caché KV de las sesiones. En NVIDIA separa VRAM y RAM. En Apple
+Silicon cuenta una sola vez la memoria unificada. Si faltan datos de la
+arquitectura, deja el límite de contexto pendiente de medición.
+
+**Ejemplo de respuesta para el caso de voz**
+
+> Pendiente de verificación. La [receta de OpenBMB](https://github.com/OpenBMB/MiniCPM-o/blob/main/docs/minicpm_o5dot5/SKILL_en.md)
+> que recoge el perfil usa `llama.cpp-omni` y `llama-omni-server` para una
+> sesión. Esa ruta aún carece de integración en la consola. Antes de probar
+> dos sesiones hay que verificar el servidor y el transporte de audio.
+> La batería de texto por sí sola no demuestra que la voz funcione.
+
+## 3. Elige qué motor merece una prueba
+
+Revisión del 1 de enero de 2027. Las versiones enlazadas identifican las
+referencias consultadas. Cada instalación debe confirmar su propia versión.
+
+| Candidato | Qué comprobar antes de medir |
+| --- | --- |
+| [llama.cpp v1.3.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.3.0) | Es la ruta gestionada por la consola. Identifica la compilación Metal o CUDA, la arquitectura admitida y el GGUF exacto. Úsala como referencia si admite la tarea. |
+| [TensorFold v1.5.2](https://github.com/ashhart/TensorFold/releases/tag/v1.5.2) y [FITQ](https://github.com/Morrowmake/fitq/releases/tag/v2.0.7) | FITQ identifica la cuantización. Para Qwen4 en NVIDIA, la [receta de Aktor](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ/blob/main/ENGINE_PIN.json) fija su propia revisión de TensorFold. Registra esa revisión, el paquete y el modelo auxiliar si se usa. |
+| [Strata v0.2.48](https://github.com/Niko1221/Strata/releases/tag/v0.2.48) | Para [Qwen4](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata), distingue Compact, Balanced y Ultra. Verifica la aceleración especulativa efectiva y el contexto sostenido en la GPU elegida. |
+| [Basalt v0.12.0](https://github.com/jesdga95/basalt/releases/tag/v0.12.0) | En Linux x86_64 comprueba primero los [requisitos de Blackwell](https://github.com/jesdga95/basalt#readme), la capacidad de cómputo y el modelo admitido. Saber que la tarjeta es NVIDIA resulta insuficiente. |
+| [Splash 1.9.3](https://github.com/incoai/splash/releases/tag/1.9.3) | Evalúalo en Apple Silicon mediante la [ruta clásica](operations.md). El control de carga de la consola Rust sigue limitado a llama.cpp. |
+
+TensorFold, Strata y Basalt quedan como candidatos de evaluación externa.
+Antes de atribuirles un informe, verifica el [contrato del adaptador](adapter-contract.md),
+la identidad del motor, compilación y modelo, y las respuestas JSON y SSE
+por el proxy. Un endpoint compatible con OpenAI puede responder aunque el
+proxy identifique mal el motor. Si hay dudas, detén la comparación.
+
+## 4. Autoriza una medición acotada
+
+Cuando el modelo correcto ya esté servido y verificado por el proxy, puedes
+dar una segunda instrucción independiente. Sustituye `llm-lan-ejemplo` por
+el nombre confirmado en `status`.
+
+> En llm-lan-ejemplo autorizo una ronda de coding con una solicitud a la
+> vez y hasta 1024 tokens de salida por tarea. Si cambió el nodo, el motor
+> o el modelo, detente. Usa la batería incluida y conserva el informe.
+> No cambies servicios. Indica qué falló y si hay una comparación válida.
+
+```sh
+bin/llm-lan benchmark --node llm-lan-ejemplo --role coding --repeat 1 --concurrency 1 --max-tokens 1024 --transport sse --json
+bin/llm-lan benchmark --history --json
+bin/llm-lan benchmark --compare --json
+```
+
+Son tres tareas de razonamiento sobre código. La batería no ejecuta el
+código generado. Otros roles disponibles son `assistant`, `automation` y
+`agent` (simulado). `--transport sse` elige cómo responde el proxy y
+`--json` da formato al informe. Ante un error, consulta el historial antes
+de repetir. Si faltan dos informes compatibles, conserva la primera ronda
+como referencia.
+
+## 5. Pide una decisión por rol
+
+> Resume aciertos sobre el total, truncamientos, errores, tiempo hasta el
+> primer token, latencia y velocidad. Señala datos ausentes, diferencias
+> entre pruebas y qué experimento resolvería la duda. No ejecutes otra ronda.
+
+`--compare` empareja informes por batería y parámetros de ejecución.
+Comprueba además hardware, variante, plantilla, contexto, caché y carga
+ajena. Si cambian motor y cuantización juntos, la conclusión se aplica a
+esa combinación. Si una respuesta se corta al límite de salida, propone
+repetir **ambas** configuraciones con el mismo límite ampliado antes de
+atribuir la diferencia al motor.
+
+Este flujo aborda las [preguntas 1 y 2 de aceptación](adr/004-onboarding-fresh-install.md).
+El perfil documenta viabilidad estimada y el informe aporta evidencia para
+una tarea concreta. Quedan por verificar las modalidades fuera de la batería,
+la estabilidad sostenida y el consumo máximo de memoria cuando falten mediciones.

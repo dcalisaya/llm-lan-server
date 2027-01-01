@@ -68,6 +68,9 @@ no guarda tokens y no descarga nada por su cuenta.
 
 ## Uso
 
+Para decidir qué modelo probar y cómo medirlo, sigue la
+[guía para trabajar con un agente local o externo](docs/uso-con-agentes.md).
+
 ```sh
 make start     # arrancar un modelo configurado
 make smoke     # verificar salud, catálogo y chat JSON+SSE por el proxy
