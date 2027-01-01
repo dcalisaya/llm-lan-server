@@ -1,10 +1,32 @@
 # Visión de producto
 
-LLM LAN Server convierte un equipo con hardware suficiente en un
-servicio privado de inferencia: diagnóstico del hardware, recomendación
-con supuestos explícitos, arranque de un motor de inferencia y un
-endpoint estable y compatible con OpenAI para aplicaciones locales o, si
-se autoriza, de la LAN.
+LLM LAN Server ayuda a decidir qué combinación de modelo y motor funciona
+mejor para una tarea en un equipo concreto. Una vez elegida, permite servir
+la inferencia mediante un endpoint privado compatible con OpenAI, local o
+en la LAN si se autoriza.
+
+## Independencia del motor
+
+El producto se organiza en torno a tres preguntas que una persona o su
+[agente](uso-con-agentes.md) puede investigar por etapas.
+
+1. **Descubrimiento. ¿Qué opciones tengo?** Identificar el hardware, los
+   motores y modelos disponibles. Distinguir lo instalado, lo que está
+   activo y lo publicado por terceros. Indicar qué se pudo inspeccionar.
+2. **Viabilidad. ¿Qué merece una prueba?** Contrastar la tarea, el formato,
+   las capacidades del motor y la memoria necesaria según contexto y
+   concurrencia. Explicar los supuestos, los impedimentos y las incógnitas.
+3. **Medición. ¿Qué funciona mejor aquí?** Reutilizar resultados locales y
+   ejecutar pruebas comparables por rol. Registrar calidad, latencia,
+   velocidad, memoria y estabilidad junto con la configuración y los
+   límites observados. Mantener separadas las referencias externas.
+
+Cada etapa debe aportar valor aunque la siguiente quede pendiente. Un
+motor nuevo puede tener una ficha de viabilidad antes de disponer de un
+adaptador de arranque. Para atribuirle mediciones hay que verificar su
+identidad, versión y modelo activo. Administrar su ciclo de vida es una
+capacidad independiente. El [estado actual](ROADMAP.md) delimita qué
+partes de este flujo están verificadas hoy.
 
 Es un proyecto comunitario independiente, creado por Daniel Calisaya
 (licencia Apache-2.0). No es un producto de ninguna empresa ni está

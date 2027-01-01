@@ -45,14 +45,27 @@ Los criterios permanentes son las
   endpoint LAN autenticado; se registraron un fallo 401 por rotación de
   clave (resuelto alineando al cliente) y una tarea JSON de 6/6.
 
-**Pendiente**
+**Próximo paso para las preguntas 1 y 2 de ADR-004**
+
+- [ ] Descubrimiento de solo lectura. Ampliar el inventario actual de
+      compilaciones CUDA para distinguir motores instalados, activos y
+      candidatos externos. Registrar procedencia, versión y datos desconocidos.
+      Validar con un motor gestionado, uno externo y un servicio sin identificar.
+- [ ] Viabilidad por combinación de equipo, motor, variante y tarea. Verificar
+      que un formato incompatible o una modalidad sin confirmar se señalen
+      aunque los pesos quepan en memoria.
+- [ ] Medición de un motor externo por el proxy sin tomar control del proceso.
+      Comprobar que una identidad ambigua o cambiante impida atribuir el
+      resultado. Conservar evidencia de una prueba válida y otra rechazada.
+
+**Otros pendientes**
 
 - [ ] Instalación limpia dedicada en Apple Silicon y Linux CPU-only.
 - [ ] Piloto de cinco jornadas con cliente real y evaluación de fricción.
 - [ ] Viabilidad por presupuesto/tarea en el preflight y flags de
       consentimiento del asistente (ver ADR-004).
-- [ ] Comparación de motores con cargas equivalentes (Metal vs CUDA,
-      más modelos); medir antes de recomendar un ganador por tarea.
+- [ ] Comparar motores en el mismo equipo con cargas equivalentes. Separar
+      las comparaciones entre plataformas y documentar diferencias de variante.
 - [ ] Ensayo Candidate → promoción explícita → rollback de Stable.
 - [ ] Catálogo externo opt-in (ADR-002) y nuevos motores
       (TensorFold, Basalt, Hyperflare) solo con demanda y contrato

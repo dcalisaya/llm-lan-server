@@ -10,6 +10,10 @@ compatibilidad más allá de lo validado (ver [estado](#estado)).
 
 ## Problema que resuelve
 
+La [visión del producto](docs/PRODUCT_VISION.md#independencia-del-motor)
+organiza la elección de un modelo y un motor en tres etapas de descubrimiento,
+viabilidad y medición por tarea.
+
 - Ejecutar un modelo ya descargado en el equipo, sin enviar prompts a un
   servicio externo.
 - Exponerlo a aplicaciones mediante un único endpoint OpenAI-compatible
