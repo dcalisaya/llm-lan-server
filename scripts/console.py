@@ -815,33 +815,6 @@ def show_recommendations():
         print("Ningún candidato del catálogo cabe en el presupuesto estimado.")
 
 
-def console_snapshot():
-    """Local, secret-free view for the terminal UI. Never query release servers."""
-    host, port = public_api_address()
-    state = read_env_file(LOGS / "server.env")
-    health = None
-    if host in ("127.0.0.1", "localhost", "::1"):
-        host = "[::1]" if host == "::1" else host
-        health = http_json(f"http://{host}:{port}/health", timeout=0.6)
-    models = []
-    if (CONFIG / "models.yaml").is_file():
-        for runtime in configured_runtimes():
-            for name, cfg, available in configured_models(runtime):
-                if available:
-                    models.append(f"{name} · {runtime}")
-    return {
-        "schema_version": 1,
-        "endpoint": f"http://{host}:{port}/v1",
-        "proxy": "responde" if health else "sin verificar",
-        "backend": {"up": "conectado", "down": "sin conexión"}.get(
-            (health or {}).get("backend"), "sin verificar"),
-        "model": state.get("MODEL_NAME") if pid_running("server")[0] else None,
-        "models": models,
-        "engines": [f"{version} ({build})" for build, version in CUDA_RELEASES.items()
-                    if (ROOT / ".engines" / f"{build}-cuda12.8/llama-server").is_file()],
-    }
-
-
 def main() -> int:
     actions = {
         "start": lambda: start_services(guided=True), "stop": stop_services,
@@ -850,9 +823,6 @@ def main() -> int:
         "recommend": show_recommendations,
     }
     if len(sys.argv) > 1:
-        if sys.argv[1] == "snapshot":
-            print(json.dumps(console_snapshot()))
-            return 0
         if sys.argv[1] not in actions:
             return 2
         try:

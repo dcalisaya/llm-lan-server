@@ -32,16 +32,7 @@ fi
 rm -f "$PID_FILE" "$STATE_FILE"
 
 PORT="${LLAMA_PORT:-8080}"
-port_in_use() {
-    if command -v lsof >/dev/null 2>&1; then
-        lsof -nP -iTCP:"$1" -sTCP:LISTEN -t >/dev/null 2>&1
-    elif command -v ss >/dev/null 2>&1; then
-        ss -ltnH "sport = :$1" 2>/dev/null | grep -q LISTEN
-    else
-        return 1
-    fi
-}
-
+. "$PROJECT_DIR/scripts/port-guard.sh"
 if port_in_use "$PORT"; then
     echo "Error: port $PORT is already occupied by a process not owned by this LLM LAN Server instance." >&2
     exit 1

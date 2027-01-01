@@ -27,16 +27,7 @@ if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
     exit 0
 fi
 rm -f "$PID_FILE"
-port_in_use() {
-    if command -v lsof >/dev/null 2>&1; then
-        lsof -nP -iTCP:"$1" -sTCP:LISTEN -t >/dev/null 2>&1
-    elif command -v ss >/dev/null 2>&1; then
-        ss -ltnH "sport = :$1" 2>/dev/null | grep -q LISTEN
-    else
-        return 1
-    fi
-}
-
+. "$SCRIPT_DIR/port-guard.sh"
 if port_in_use "$PORT"; then
     echo "Error: port $PORT is already occupied by a process not owned by this LLM LAN Server instance." >&2
     exit 1
