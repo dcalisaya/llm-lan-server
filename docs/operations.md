@@ -60,14 +60,21 @@ Antes de incorporar Windows nativo hará falta (ADR-001 D2):
 - Ofrecer una alternativa a `make`, o documentar e implementar una capa de comandos equivalente para PowerShell.
 - Revisar los scripts de setup, inicio, apagado y descarga en una instalación Windows limpia.
 
-## Motores opcionales
+## Motores y niveles de integración
 
 | Categoría | Motores | Qué hace el producto hoy |
 | --- | --- | --- |
 | Gestionado | llama.cpp | El supervisor Rust (`bin/llm-lan start/proxy/model …`) inicia, detiene y verifica el motor; el proxy Rust identifica la compilación por `/props`. |
-| Integración externa | Splash, mirai/uzu | Arranque por scripts shell (`make splash-bg`, `make mirai-bg`) y adaptadores de lectura del contrato v1. El benchmark los mide por el proxy sin administrar el proceso; la identidad usa `splash_status_v9` o `catalog_v1`. |
-| Investigación | TensorFold, Strata, Basalt, FITQ, Hyperflare | Solo detección de binarios (`engines --json`) e inspección de cabecuras de artefactos (FITQ/Strata). Sin adaptador, arranque ni medición integrada; ver [uso con agentes](uso-con-agentes.md#3-elige-qué-motor-merece-una-prueba). |
+| Integración externa | Splash, mirai/uzu | Los scripts `make splash-bg` y `make mirai-bg` inician el motor. Para medirlo, comprueba con `bin/llm-lan benchmark --identify` que el proxy verifica su identidad mediante `splash_status_v9` para Splash o `catalog_v1` si el servicio declara el contrato de catálogo. |
+| Investigación | TensorFold, Strata, Basalt | `bin/llm-lan engines --json` busca sus ejecutables. La detección por sí sola no acredita que se puedan iniciar o medir. Consulta la [guía para agentes](uso-con-agentes.md#3-elige-qué-motor-merece-una-prueba). |
 | Compatibilidad de API | Ollama | Adaptador Python (`/api/ps`, `/api/show`) para lectura de estado; gestiona su propia biblioteca y ciclo de vida. Queda fuera de `benchmark`, del perfil y de las comparaciones (ADR-005 D1.1). |
+
+Para investigar otros motores, como Hyperflare, indica el nombre real del
+ejecutable con `bin/llm-lan engines --candidate NOMBRE --json`. Hyperflare
+queda fuera de la búsqueda automática.
+
+FITQ es un formato de cuantización. La inspección de cabeceras permite
+reconocer artefactos FITQ y Strata antes de elegir un motor compatible.
 
 El flujo de evaluación prioriza motores que permiten identificar la variante
 y controlar la configuración de ejecución. Los informes anteriores de Ollama

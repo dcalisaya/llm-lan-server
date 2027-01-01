@@ -135,20 +135,20 @@ En NVIDIA puedes repetir con `--device cuda` y revisar `estimate.gpu_resident`.
 
 ## 3. Elige qué motor merece una prueba
 
-La tabla siguiente lista **referencias externas** para investigar, no
-motores integrados ni validados en esta instalación. Cada instalación
-debe confirmar su propia versión y artefacto antes de medir.
+La consola gestiona llama.cpp y puede medir Splash como motor externo
+si el proxy verifica su identidad. TensorFold, Strata y Basalt siguen en
+investigación. Consulta los [niveles de integración](operations.md#motores-y-niveles-de-integración)
+y confirma la compilación y el artefacto locales antes de medir.
 
 | Candidato | Qué comprobar antes de medir |
 | --- | --- |
 | [llama.cpp v1.3.0](https://github.com/ggml-org/llama.cpp/releases/tag/v1.3.0) | Es la ruta gestionada por la consola. Identifica la compilación Metal o CUDA, la arquitectura admitida y el GGUF exacto. Úsala como referencia si admite la tarea. |
-| [TensorFold v1.5.2](https://github.com/ashhart/TensorFold/releases/tag/v1.5.2) y [FITQ](https://github.com/Morrowmake/fitq/releases/tag/v2.0.7) | FITQ identifica la cuantización. Para Qwen4 en NVIDIA, la [receta de Aktor](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ/blob/main/ENGINE_PIN.json) fija su propia revisión de TensorFold. Registra esa revisión, el paquete y el modelo auxiliar si se usa. |
+| [TensorFold v1.5.2](https://github.com/ashhart/TensorFold/releases/tag/v1.5.2) | [FITQ](https://github.com/Morrowmake/fitq/releases/tag/v2.0.7) identifica el formato de cuantización. Para Qwen4 en NVIDIA, la [receta de Aktor](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ/blob/main/ENGINE_PIN.json) fija su propia revisión de TensorFold. Registra esa revisión, el paquete y el modelo auxiliar si se usa. |
 | [Strata v0.2.48](https://github.com/Niko1221/Strata/releases/tag/v0.2.48) | Para [Qwen4](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata), distingue Compact, Balanced y Ultra. Verifica la aceleración especulativa efectiva y el contexto sostenido en la GPU elegida. |
 | [Basalt v0.12.0](https://github.com/jesdga95/basalt/releases/tag/v0.12.0) | En Linux x86_64 comprueba primero los [requisitos de Blackwell](https://github.com/jesdga95/basalt#readme), la capacidad de cómputo y el modelo admitido. Saber que la tarjeta es NVIDIA resulta insuficiente. |
 | [Splash 1.9.3](https://github.com/incoai/splash/releases/tag/1.9.3) | En Apple Silicon verifica el motor externo con `benchmark --identify` y el [proxy Rust](adapter-contract.md#identidad-de-medición-en-el-proxy-rust). El control de carga de la consola Rust sigue limitado a llama.cpp. |
 
-TensorFold, Strata y Basalt quedan como candidatos de evaluación externa.
-Antes de atribuirles un informe, verifica el [contrato del adaptador](adapter-contract.md),
+Antes de atribuir un informe a un motor externo, verifica el [contrato del adaptador](adapter-contract.md),
 la identidad del motor, compilación y modelo, y las respuestas JSON y SSE
 por el proxy. Un endpoint compatible con OpenAI puede responder aunque el
 proxy identifique mal el motor. Si hay dudas, detén la comparación.

@@ -245,7 +245,7 @@ entre sesiones.
 
 ### Ejemplo con expertos en archivos en Apple Silicon
 
-En un equipo Apple Silicon con 36 GiB de memoria unificada, Splash 1.9.3
+En un equipo con chip Apple M4 Max y 36 GiB de memoria unificada, Splash 1.9.3
 cargó NemoChonk 95B-A7B UD-IQ2_XXS con DFlash2, KV INT8, una secuencia
 y ventana de 128K. Con 12G para expertos, el motor avisó de presión y
 pausó el crecimiento tras calentar. Se reinició con 6G para expertos,
