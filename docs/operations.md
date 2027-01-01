@@ -62,7 +62,7 @@ Antes de incorporar Windows nativo hará falta (ADR-001 D2):
 
 ## Motores opcionales
 
-llama.cpp es el motor base en v1. Splash y mirai/uzu pueden seguir usándose cuando estén instalados en Apple Silicon, pero su soporte no cambia el contrato público del proxy.
+llama.cpp es el motor base. Splash y mirai/uzu pueden usarse cuando están instalados, por scripts de shell (no por el supervisor Rust), sin cambiar el contrato público del proxy.
 
 El flujo de evaluación prioriza motores que permiten identificar la variante
 y controlar la configuración de ejecución. Ollama queda como
@@ -568,85 +568,43 @@ siguen disponibles sin estos campos.
 
 ### Medir motores externos
 
-En Apple Silicon puedes medir Splash 1.9.3 ya iniciado con el proxy Rust
-local. El lanzador debe identificar el motor con `BACKEND=splash` en
-`logs/server.env` del directorio de trabajo del proxy. Comprueba que
-`LLAMA_PORT` apunte al puerto del motor y `API_PORT` al del proxy.
-Usa un directorio aislado para las pruebas y evita modificar una sesión
-activa. La consola identifica la compilación mediante
-[`splash_status_v9`](adapter-contract.md#identidad-de-medición-en-el-proxy-rust).
-Si falla la identificación, revisa el catálogo, la versión del esquema de
-estado y la ventana efectiva antes de enviar una carga larga.
+El benchmark nunca administra un proceso externo. Para un motor ya activo
+en loopback, usa `bin/llm-lan proxy` con `LLAMA_HOST`/`LLAMA_PORT` y un
+`API_PORT` libre, o reutiliza un proxy adecuado.
 
-Para interpretar la memoria del Mac registra la presión antes de cargar,
-después del calentamiento y durante la inferencia. Observa la variación del
-swap. Si Splash pausa el crecimiento por presión, reduce la residencia de
-expertos y repite la comprobación. Conserva el límite solicitado y la
-cantidad efectiva que el motor asignó a los expertos. El pico de
-`memory_actual.peak_bytes` que declara Splash mide asignaciones del
-dispositivo desde el arranque. Los contadores `streamed_experts` incluyen
-lecturas que macOS puede atender desde caché. Para atribuir tráfico físico
-al SSD se necesita instrumentación adicional.
-
-Ejecuta la consola en el nodo del motor, con el proxy Rust actualizado.
-Para un motor ya activo en loopback, la ruta independiente
-`bin/llm-lan proxy` usa `LLAMA_HOST` y `LLAMA_PORT`. Selecciona un puerto
-de proxy libre en `API_PORT`. Si ya hay un proxy adecuado, reutilízalo.
-El benchmark nunca administra el proceso externo.
-
-1. Consulta `bin/llm-lan benchmark --identify --json`. Lee metadatos sin
-   enviar tareas ni guardar un informe. Comprueba la [fuente de identidad](adapter-contract.md#identidad-de-medición-en-el-proxy-rust).
-   Un proxy antiguo o clásico sin estos campos requiere una ruta compatible.
-2. Al autorizar la carga fija `--node`, `--engine`, `--build` y `--model` con
-   los valores de la consulta. Usa el modelo interno, distinto del alias
-   público si el proxy lo traduce. Cada opción es una condición de ejecución.
-3. La consola contrasta la identidad antes de cada lote y al terminar.
-   Una discrepancia descarta la corrida. Las respuestas JSON o SSE completas
-   deben identificar el modelo al menos una vez. El muestreo de memoria por
-   PID queda en `null` para procesos externos.
-4. Para otro motor repite el flujo con el mismo rol, batería, transporte,
-   rondas, concurrencia y límite de salida. Consulta
-   `bin/llm-lan benchmark --compare-engines --json` para obtener el último
-   informe y el anterior compatible de otro motor, en ese orden.
-
-La comparación entre motores exige nodo, modelo interno, contexto, ranuras,
-plataforma, arquitectura, memoria total y dispositivo detectado coincidentes.
-Exige fuentes y versiones registradas, y que ambos digest coincidan si existen.
-Los informes sin ranuras conocidas quedan
-fuera de esta comparación. `--compare` conserva la comparación general por
-carga. Revisa cuantización, plantilla, caché y actividad ajena antes de
-atribuir diferencias a un motor. El mismo ID puede designar pesos distintos.
+1. Consulta `bin/llm-lan benchmark --identify --json` y verifica la
+   [fuente de identidad](adapter-contract.md#identidad-de-medición-en-el-proxy-rust).
+2. Fija `--node`, `--engine`, `--build` y `--model` con los valores de esa
+   consulta (modelo interno, no alias público). Cada opción es una condición
+   de ejecución: una discrepancia descarta la corrida.
+3. Repite el flujo con el mismo rol, batería, transporte, rondas,
+   concurrencia y límite de salida, y compara con
+   `bin/llm-lan benchmark --compare-engines --json`. La comparación exige
+   nodo, modelo, contexto, ranuras, plataforma, arquitectura, memoria y
+   dispositivo coincidentes, y digest coincidente si existe. Revisa
+   cuantización, plantilla, caché y actividad ajena antes de atribuir
+   diferencias al motor. El muestreo de memoria por PID queda en `null`
+   para procesos externos; los detalles de presión y swap en Apple Silicon
+   están en [laboratorio](laboratorio.md#4-compara-residencia-completa-y-lectura-desde-ssd).
+   Para Splash, el lanzador debe registrar `BACKEND=splash` en
+   `logs/server.env` y la identidad usa `splash_status_v9`.
 
 ### Medición de contexto largo
 
-`benchmark --long-context 64k|128k` requiere el proxy activo. El [laboratorio](laboratorio.md#5-mide-recuperación-y-reutilización-de-contexto)
-describe la carga. Si el motor declara varias ranuras o falta contexto
-suficiente, la consola rechaza la ejecución antes de generar texto. Usa
-concurrencia 1, SSE y una ronda por defecto. Puedes cambiar `--repeat` y
-`--max-tokens`. Es incompatible con `--quick` y `--role`.
+`benchmark --long-context 64k|128k` requiere el proxy activo y una sola
+ranura; la consola rechaza la ejecución si falta contexto. Usa concurrencia
+1, SSE y una ronda por defecto (ajustables con `--repeat` y `--max-tokens`);
+es incompatible con `--quick` y `--role`. La carga y la interpretación de
+fases están en [laboratorio](laboratorio.md#5-mide-recuperación-y-reutilización-de-contexto).
 
-El informe v1 añade `settings.long_context` en tokens y el rol `retrieval`.
-El historial distingue ventanas y presupuestos de salida. El resumen agrega
-las fases. Usa `samples` para contrastarlas por `round` y `task`. La consola
-no guarda texto generado, instrucciones ni respuestas esperadas en el informe.
-
-- `prompt_tokens` y `cached_prompt_tokens` proceden del uso informado por el
-  motor. La calibración JSON usa un token de salida por petición y se excluye
-  de las métricas. Las fases SSE solicitan `stream_options.include_usage`.
-- `first_visible_ms` mide hasta el primer contenido visible, incluido el
-  tiempo previo que el modelo dedique a razonar. `elapsed_ms` cubre la
-  petición completa. El cliente permite hasta 900 segundos por petición larga.
-  Un timeout del servidor o del proxy puede interrumpirla antes.
-- `read_bytes` es la diferencia por petición del contador del proceso en
-  Linux (`/proc/PID/io`) o macOS (`proc_pid_rusage`). La carga inicial queda
-  fuera. Cero es compatible con datos servidos desde la caché del sistema.
-  El contador no identifica el dispositivo físico ni mide ancho de banda.
-- `memory.peak_rss_mib` y `peak_gpu_mib` son máximos observados durante la
-  batería. Se muestrea aproximadamente cada medio segundo y al finalizar
-  cada petición. GPU corresponde a NVIDIA en Linux. Sin PID supervisado no
-  hay atribución de memoria ni lecturas. Los valores ausentes son desconocidos.
-- `missing_usage`, `context_out_of_range` e `invalid_cache_count` invalidan
-  la muestra y detienen la prueba con un informe parcial. También se detiene
-  ante errores de transporte o truncamiento. Si cambia la identidad, se
-  descarta el informe. Una respuesta JSON incorrecta cuenta como fallo de
-  exactitud y permite continuar con la siguiente fase.
+El informe v1 añade `settings.long_context` y el rol `retrieval`. Los
+contadores de tokens y caché proceden del uso informado por el motor; la
+calibración JSON se excluye de las métricas. `first_visible_ms` mide hasta
+el primer contenido visible; `read_bytes` es la diferencia del contador de
+lecturas del proceso (no identifica dispositivo físico ni ancho de banda);
+`memory.peak_rss_mib`/`peak_gpu_mib` son máximos muestreados (GPU solo en
+Linux/NVIDIA; sin PID supervisado no hay atribución). `missing_usage`,
+`context_out_of_range` e `invalid_cache_count` invalidan la muestra y
+detienen la prueba; una respuesta JSON incorrecta cuenta como fallo de
+exactitud y permite continuar. La consola no guarda texto generado ni
+respuestas esperadas en el informe.
