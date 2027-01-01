@@ -51,7 +51,7 @@ fuera de la edición comunidad.
 ## Arquitectura actual
 
 - Proxy OpenAI-compatible, agnóstico al modelo y al motor (ejecutable
-  Rust integrado; implementación Python como respaldo), loopback por
+  Rust predeterminado; implementación Python como respaldo), loopback por
   defecto y autenticación obligatoria fuera de loopback.
 - Motor base llama.cpp (Metal, CPU, CUDA opt-in) y motores opcionales
   detrás de un contrato de adaptadores versionado.

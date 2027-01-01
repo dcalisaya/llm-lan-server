@@ -29,7 +29,7 @@ viabilidad y medición por tarea.
 | Capacidad | Estado |
 | --- | --- |
 | Proxy OpenAI-compatible (Rust predeterminado; Python como respaldo) | Implementado y probado |
-| Motor base llama.cpp (Metal / CPU / CUDA opt-in) | Implementado; línea base CUDA validada en una GPU concreta, no generalizada |
+| Motor base llama.cpp (Metal / CPU / CUDA opt-in) | Implementado; línea base CUDA validada en Ubuntu 24.04 con RTX 5070 Ti de 16 GiB y llama.cpp 1.2.0-dev (`fd36a77`), sin generalizar a otros equipos |
 | Splash y mirai | Adaptadores de lectura y arranque por scripts; el supervisor Rust solo gestiona llama.cpp |
 | Recomendador Rust y Lab local | Implementados; las cifras son estimaciones |
 | Instalador `scripts/install.sh` (preflight de solo lectura, `--check`, `--proxy-only`) | Implementado; validado en Apple Silicon. Instalaciones limpias de Linux CPU y Apple Silicon dedicadas pendientes |
@@ -38,7 +38,8 @@ viabilidad y medición por tarea.
 | Nuevos motores (TensorFold, Basalt, Hyperflare, …) | Candidatos, sin integración |
 | Acceso LAN | Implementado, solo con host y clave explícitos |
 
-Las Ollama se conservan solo como compatibilidad externa de API, fuera del flujo de descubrimiento, viabilidad y medición.
+Ollama se conserva solo como compatibilidad externa de API, fuera del
+flujo de descubrimiento, viabilidad y medición.
 
 Los criterios de aceptación permanentes son las
 [cinco preguntas de ADR-004](docs/adr/004-onboarding-fresh-install.md).

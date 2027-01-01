@@ -16,7 +16,7 @@ Los criterios permanentes son las
   pendientes la comprobación en Linux y el ciclo completo hasta `SERVICE_READY`
   con esta estructura.
 
-- Proxy OpenAI-compatible (Rust integrado, Python como respaldo), JSON y
+- Proxy OpenAI-compatible (Rust predeterminado, Python como respaldo), JSON y
   SSE, autenticación y alias público estable.
 - Resolvedor compartido de llama.cpp (entorno → registro → `PATH` →
   build local → compilar como último recurso); Metal, CPU y CUDA opt-in.

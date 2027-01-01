@@ -62,13 +62,17 @@ Antes de incorporar Windows nativo hará falta (ADR-001 D2):
 
 ## Motores opcionales
 
-llama.cpp es el motor base. Splash y mirai/uzu pueden usarse cuando están instalados, por scripts de shell (no por el supervisor Rust), sin cambiar el contrato público del proxy.
+| Categoría | Motores | Qué hace el producto hoy |
+| --- | --- | --- |
+| Gestionado | llama.cpp | El supervisor Rust (`bin/llm-lan start/proxy/model …`) inicia, detiene y verifica el motor; el proxy Rust identifica la compilación por `/props`. |
+| Integración externa | Splash, mirai/uzu | Arranque por scripts shell (`make splash-bg`, `make mirai-bg`) y adaptadores de lectura del contrato v1. El benchmark los mide por el proxy sin administrar el proceso; la identidad usa `splash_status_v9` o `catalog_v1`. |
+| Investigación | TensorFold, Strata, Basalt, FITQ, Hyperflare | Solo detección de binarios (`engines --json`) e inspección de cabecuras de artefactos (FITQ/Strata). Sin adaptador, arranque ni medición integrada; ver [uso con agentes](uso-con-agentes.md#3-elige-qué-motor-merece-una-prueba). |
+| Compatibilidad de API | Ollama | Adaptador Python (`/api/ps`, `/api/show`) para lectura de estado; gestiona su propia biblioteca y ciclo de vida. Queda fuera de `benchmark`, del perfil y de las comparaciones (ADR-005 D1.1). |
 
 El flujo de evaluación prioriza motores que permiten identificar la variante
-y controlar la configuración de ejecución. Ollama queda como
-[API externa de compatibilidad](adapter-contract.md#compatibilidad-con-la-api-de-ollama).
-Los informes anteriores siguen disponibles en `benchmark --history`. Se
-excluyen del perfil y de ambas comparaciones.
+y controlar la configuración de ejecución. Los informes anteriores de Ollama
+siguen disponibles en `benchmark --history`, pero se excluyen del perfil y de
+ambas comparaciones.
 
 Se descartan para v1: **vLLM** (su ruta óptima es CUDA/Linux y eleva los requisitos de instalación para los perfiles de 8–16 GiB), **SGLang** (pila de serving orientada a GPUs que no aporta al onboarding local de bajo consumo), **LM Studio** (aplicación de escritorio con ciclo de vida propio; incumple la política de consola) y **candle** (biblioteca, no motor HTTP intercambiable).
 
