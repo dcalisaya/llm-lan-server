@@ -2,7 +2,7 @@
 
 ## Preparar
 
-La ruta de instalación nueva consciente de OS y viabilidad está definida en [ADR-004](adr/004-onboarding-fresh-install.md) y su [diseño de implementación](onboarding-fresh-install.md). El instalador dedicado aún no existe; los comandos siguientes son los actuales. No confundir preparación del entorno o salud del backend con servicio completo verificado.
+El punto de entrada recomendado tras clonar y revisar el código es `bash scripts/install.sh` ([ADR-004](adr/004-onboarding-fresh-install.md)): su preflight es de solo lectura y corre antes de cualquier cambio. `--check` solo diagnostica; `--proxy-only` prepara solo la base. Los comandos siguientes son las alternativas manuales. No confundir preparación del entorno o salud del backend con servicio completo verificado.
 
 Ejecuta `make setup-local` para crear el entorno Python y una copia local de `config/models.yaml.example`. Instala Rust/Cargo para el recomendador. Descarga un archivo concreto del repositorio del modelo con:
 
@@ -175,12 +175,12 @@ El proxy y Lab escuchan en loopback de forma predeterminada. Para abrir el proxy
 Para usar el ejemplo, fija `API_MODEL_ID=llm-lan-gpu` en el servidor.
 Elige un ID distinto por equipo. Sin valor explícito, el proxy anuncia
 `llm-lan-<último-octeto>` en una IPv4 privada y `llm-lan-local` en loopback.
-Si tu cliente depende de un ID anterior como `liveapi_local`, consérvalo en
-`API_MODEL_ID` antes de reiniciar.
+Si tu cliente depende de un ID anterior distinto del predeterminado,
+consérvalo en `API_MODEL_ID` antes de reiniciar.
 
 Para migrar la clave, cambia solo el nombre de la variable en `.env` y conserva
 el valor. `LLM_LAN_API_KEY` tiene prioridad. Si está vacía o ausente, se usa
-`LIVETOKENS_API_KEY`. El cliente sigue enviando el mismo token Bearer.
+`LIVETOKENS_API_KEY` como alias de compatibilidad. El cliente sigue enviando el mismo token Bearer.
 
 Antes de detener un servicio por SSH, comprueba el equipo con `hostname` y
 la sesión con `bin/llm-lan status`. Usa `bin/llm-lan stop` para la sesión
@@ -189,7 +189,7 @@ requieren que el PID registrado coincida con el único proceso que escucha
 en ese puerto. Si falta el registro o el motor delegó el puerto a otro
 proceso, la parada se rechaza.
 
-No publiques la clave ni la guardes en archivos versionados (`.env` está ignorado por Git; los backups del asistente y el diario del piloto tampoco deben contenderte). El Lab permanece en `127.0.0.1:8090`.
+No publiques la clave ni la guardes en archivos versionados (`.env` está ignorado por Git; tampoco los backups del asistente). El Lab permanece en `127.0.0.1:8090`.
 
 ## Detener y revisar
 

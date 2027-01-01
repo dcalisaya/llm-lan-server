@@ -17,7 +17,7 @@ operar y actualizar sin romper clientes. No se mide el éxito por cantidad de
 motores, modelos, commits o archivos generados, sino por uso real,
 reproducibilidad y recuperación.
 
-La fundación Rust/Python, Lab, asistente, proxy FastAPI y adaptadores ya
+La fundación Rust/Python, Lab, asistente, proxy OpenAI-compatible y adaptadores ya
 existe. El commit [`09e49c3`](https://github.com/dcalisaya/llm-lan-server/commit/09e49c348cfe93dc48581b06a3a1054b3c9449b5)
 cierra la instalación limpia Linux/CUDA en Ubuntu 24.04 (24.04.4 según
 el propietario), RTX 5070 Ti 16 GiB, driver 595, CUDA 13.2, llama.cpp
@@ -38,12 +38,12 @@ antes de añadir otro asistente, aplicación de escritorio o panel.
 La interfaz de operación debe ayudar a resolver errores y no esconderlos
 detrás de diagnósticos genéricos.
 
-Primer piloto interno: elegir **una** aplicación real de Live Developer
-(LiveCMS/LiveCore si el propietario lo decide, o un flujo de desarrollo
-con cliente existente). Comenzar con una tarea reproducible en español,
-datos sintéticos/no sensibles y resultado verificable: extracción JSON
-con esquema, generación editorial controlada o una tarea de código con
-prueba de aceptación. No modificar esos repositorios por este ADR.
+Primer piloto interno: elegir **una** aplicación real con cliente
+OpenAI-compatible (un flujo de desarrollo existente). Comenzar con una
+tarea reproducible en español, datos sintéticos/no sensibles y resultado
+verificable: extracción JSON con esquema, generación editorial
+controlada o una tarea de código con prueba de aceptación. No modificar
+repositorios ajenos por este ADR.
 
 El proxy hoy atiende un backend activo y Chat/Completions. Mantener
 `/v1/models`, `/v1/chat/completions`, JSON/SSE, autenticación, alias y
@@ -70,13 +70,13 @@ Apple Silicon con memoria unificada y CPU permanecen distintos.
 El laboratorio disponible, según inventario del propietario, permite
 priorizar pruebas; no equivale a una matriz de compatibilidad certificada.
 
-| Hardware | Rol candidato | Validación |
+| Tipo de equipo | Rol candidato | Validación |
 | --- | --- | --- |
-| Dos Mac Studio M4 Max 36 GiB de memoria unificada | Producción estable y candidato/canary en equipos equivalentes | Usar línea base Metal documentada; comparar carga y recuperación antes de promover. |
-| Mac Mini M1 16 GiB y MacBook Pro M5 16 GiB unificados | Perfiles accesibles y generaciones distintas | Onboarding con modelo pequeño, memoria, capacidades por motor; verificar requisitos de cada versión. |
-| Linux RTX 5070 Ti 16 GiB VRAM + 32 GiB RAM | CUDA/Blackwell | Línea base llama.cpp validada en `09e49c3`; modelos, carga y otros motores pendientes. |
-| Tres equipos experimentales RX 580 8 GiB VRAM (32/64 GiB RAM) | Límites de memoria y hardware legado | Hackintosh/AMD no certificado; comprobar OS, driver y build, sin promesa de soporte. |
-| CPU-only Linux | Fallback de bajo consumo | Instalación limpia pendiente; no equivale a desactivar inferencia CUDA en una prueba GPU. |
+| Apple Silicon con memoria unificada | Producción estable y candidato/canario | Línea base Metal; comparar carga y recuperación antes de promover. |
+| Equipos de 16 GiB unificados | Perfiles accesibles y generaciones distintas | Onboarding con modelo pequeño; verificar requisitos de cada versión. |
+| Linux con GPU NVIDIA de 16 GiB | CUDA / Blackwell | Línea base llama.cpp validada en `09e49c3`; modelos, carga y otros motores pendientes. |
+| Equipos experimentales con GPU AMD de 8 GiB | Límites de memoria y hardware legado | No certificado; comprobar OS, driver y build, sin promesa de soporte. |
+| Linux CPU-only | Fallback de bajo consumo | Instalación limpia pendiente; no equivale a desactivar CUDA en una prueba GPU. |
 
 No guardar identificadores de equipos, IP, rutas, claves ni registros
 privados. No sumar VRAM y RAM ni memoria de varios equipos. No afirmar
@@ -90,9 +90,9 @@ ya operativos, con estado por nodo y elección explícita de alias.
 No confundir registro/enrutamiento con tensor parallel o pooling de
 memoria. No usar descubrimiento indiscriminado, instalación remota,
 SSH automática, ejecución de comandos remotos, ni failover después de
-emitir tokens. Mantener loopback por defecto, host explícito y
-`LIVETOKENS_API_KEY`; para una red no confiable exigir transporte
-protegido y no exponer daemons directamente. La gestión multinodo requiere
+emitir tokens. Mantener loopback por defecto, host explícito y `LLM_LAN_API_KEY`
+(`LIVETOKENS_API_KEY` como alias de compatibilidad); para una red no
+confiable exigir transporte protegido y no exponer daemons directamente. La gestión multinodo requiere
 decisión, modelo de amenazas y pruebas separadas; no entra al onboarding
 v1 ni obliga a implementar un gateway distribuido.
 

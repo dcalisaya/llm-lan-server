@@ -42,7 +42,7 @@ son `None` cuando no están disponibles, y su nombre aparece en `unavailable`.
 | `splash` | `/v1/models` | `slots`, `model_path`; `context` si el catálogo no lo declara |
 | `mirai` | `/v1/models` | `slots`, `model_path`, `build_info`; `context` si no se declara |
 
-## Ollama (implementado y validado; exposición pendiente de decisión)
+## Ollama (implementado, validado y expuesto operativamente)
 
 El contrato v1 está definido, por lo que la integración de Ollama se
 consideró (ADR-001 D3: «se considerará después de definir el contrato»):
@@ -51,9 +51,9 @@ registrado en `ADAPTERS` y validado contra un daemon real (Ollama 0.40.26,
 macOS). La ruta soportada es la de consola (`brew install ollama` +
 `ollama serve`), no la App de macOS: el repositorio opera motores por
 CLI/daemon y no depende de una GUI ni de su ciclo de vida propio (política de
-ADR-001 D3). El onboarding aún no lo ofrece: exponerlo en el setup guiado, en
-los scripts de arranque y en la etiqueta de `/runtime` queda como decisión de
-producto (las tres fricciones ya están resueltas a nivel de adaptador).
+ADR-001 D3). La exposición operativa se implementó y validó: etiqueta de
+`/runtime` vía el estado `BACKEND` y `start-ollama-bg.sh` / `make ollama-bg`
+con ownership del daemon. El onboarding guiado aún no lo ofrece.
 
 ### Fricciones de ADR-001 D3 y cómo las resuelve el adaptador
 
@@ -104,9 +104,9 @@ producto (las tres fricciones ya están resueltas a nivel de adaptador).
       resuelto); `--vision` falló claro (HTTP 400) sobre el modelo de solo
       texto. `smoke.py` aceptó backends sin `/health` (señal de salud por
       catálogo, la misma regla del proxy y de `status.py`).
-- [ ] Decisión de producto: exposición en onboarding, scripts de arranque y
-      etiqueta de `/runtime` (las fricciones están resueltas a nivel de
-      adaptador).
+- [x] Exposición operativa: scripts de arranque y etiqueta de `/runtime`
+      implementados y validados.
+- [ ] Onboarding guiado (aplazado hasta que el piloto demande un segundo motor).
 
 ### Hallazgos de la validación
 

@@ -1,121 +1,122 @@
-# LLM LAN Server — Private AI Inference Infrastructure
+# LLM LAN Server
 
-LLM LAN Server es una plataforma local de inferencia para macOS y Linux.
-Incluye un proxy compatible con OpenAI, un Lab de hardware y un recomendador
-Rust. Su dirección de producto es convertir equipos personales en
-infraestructura privada de IA, para personas, desarrolladores, creadores y
-pequeños equipos. Los servicios usan loopback por defecto. El repositorio
-no incluye pesos de modelos.
+Servicio local de inferencia de modelos de lenguaje, con endpoint
+compatible con OpenAI, para macOS (Apple Silicon e Intel) y Linux
+x86_64. El proyecto es de la comunidad, independiente y con licencia
+Apache-2.0. Creado por Daniel Calisaya.
 
-La prioridad de validación propuesta son GPU discretas de consumo y gama
-profesional personal (8–32 GiB de VRAM nominal), manteniendo Apple Silicon
-con memoria unificada y el camino CPU. No es una certificación de hardware
-ni una plataforma de datacenter. La operación privada es el foco, no
-replicar catálogos públicos de modelos.
+El repositorio no incluye pesos de modelos ni hace promesas de
+compatibilidad más allá de lo validado (ver [estado](#estado)).
 
-El siguiente objetivo propuesto es un flujo operativo de extremo a extremo
-con una aplicación real: conectar, probar, operar y recuperar un servicio
-privado. Evolucionar motores por evidencia y separar versiones estables de
-candidatos y experimentos, sin actualizaciones automáticas de producción.
-Consulta [ADR-003 (propuesto)](docs/adr/003-product-first-operational-compatibility.md)
-y el [roadmap](docs/ROADMAP.md). La ruta Linux/CUDA tiene una línea base
-validada en RTX 5070 Ti 16 GiB ([`09e49c3`](https://github.com/dcalisaya/llm-lan-server/commit/09e49c348cfe93dc48581b06a3a1054b3c9449b5));
-no generaliza a otros motores ni configuraciones.
+## Problema que resuelve
 
-CanIRun.ai y su CLI `runai` (midudev) son referencias externas independientes,
-sin afiliación, patrocinio ni aval. Su uso como fuente opcional de metadatos
-y métodos está en evaluación; no son dependencias del producto. Consulta la
-[propuesta de interoperabilidad](docs/adr/002-external-catalog-interoperability.md).
+- Ejecutar un modelo ya descargado en el equipo, sin enviar prompts a un
+  servicio externo.
+- Exponerlo a aplicaciones mediante un único endpoint OpenAI-compatible
+  (`/v1/chat/completions`, `/v1/completions`, JSON y SSE), sin acoplar
+  los clientes al motor de inferencia.
+- Estimar si un modelo cabe en la memoria disponible (pesos, runtime y
+  caché KV, más reserva para el sistema) antes de descargarlo o arrancarlo.
+- Operar el servicio por consola, con diagnóstico de hardware y motor,
+  sin depender de una interfaz gráfica.
 
-## Consola por SSH
+## Estado
 
-Una vez preparado el entorno local, ejecuta `make console`. Si ya hay un binario
-Ratatui y la terminal es interactiva, se abre el panel Rust. Para compilarlo
-desde las fuentes junto con el recomendador, usa `make console-build` con Cargo
-y Rust recientes (probado con Rust 1.95 en Linux). Esta compilación puede
-descargar dependencias. Desde la raíz del proyecto, `bin/llm-lan` abre la consola y
-`bin/llm-lan recommend --json` calcula recomendaciones sin Python ni Cargo.
-Consulta el equipo y el registro sin iniciar servicios con `bin/llm-lan doctor` y
-`bin/llm-lan models`. Ambos aceptan `--json`. Rust supervisa el motor llama.cpp y el proxy local mediante
-`bin/llm-lan start <modelo>`, `status`, `restart` y `stop`. El proxy OpenAI está integrado en
-el ejecutable. Con un motor ya activo, `bin/llm-lan proxy` funciona sin Python.
-El lanzador de llama.cpp aún requiere Bash y Python. Para usar siempre el menú de texto, ejecuta
-`make console-classic`. Consulta la [guía de operación](docs/operations.md#consola-por-ssh).
+| Capacidad | Estado |
+| --- | --- |
+| Proxy OpenAI-compatible (Rust integrado; Python como respaldo) | Implementado y probado |
+| Motor base llama.cpp (Metal / CPU / CUDA opt-in) | Implementado; línea base CUDA validada en RTX 5070 Ti |
+| Motores opcionales Ollama, Splash, mirai | Implementados vía contrato de adaptadores; Ollama validado con daemon real; onboarding de estos motores no ofrecido |
+| Recomendador Rust y Lab local | Implementados; las cifras son estimaciones |
+| Instalador `scripts/install.sh` (preflight de solo lectura, `--check`, `--proxy-only`) | Implementado; validado en Apple Silicon. Instalaciones limpias de Linux CPU y Apple Silicon dedicadas pendientes |
+| Asistente guiado `scripts/assistant.py` | Implementado |
+| Catálogo externo (CanIRun.ai / `runai`) | Propuesto, sin implementación ([ADR-002](docs/adr/002-external-catalog-interoperability.md)); referencia externa independiente, sin afiliación |
+| Nuevos motores (TensorFold, Basalt, Hyperflare, …) | Candidatos, sin integración |
+| Acceso LAN | Implementado, solo con host y clave explícitos |
 
-Para uso en LAN, configura una IP explícita en `API_HOST` y una clave en
-`LLM_LAN_API_KEY` en el archivo local `.env`. El alias anterior
-`LIVETOKENS_API_KEY` sigue funcionando. Consulta la [guía del proxy](docs/operations.md#proxy-openai-en-rust)
-antes de cambiar el identificador público de un cliente existente.
+Los criterios de aceptación permanentes son las
+[cinco preguntas de ADR-004](docs/adr/004-onboarding-fresh-install.md).
+El producto no se declara completo hasta superarlas con evidencia.
 
-## Operación por nodo
+## Instalación
 
-Asigna un nombre único en el archivo local `.env`, por ejemplo
-`LLM_LAN_NODE=llm-lan-gpu`. Consulta el destino con `bin/llm-lan node`.
-Para conservar el proxy al liberar memoria, usa estos comandos desde ese equipo.
+Requisitos: Git, Make, Python 3.10 o posterior. Rust/Cargo se necesita
+para compilar el recomendador y la consola (o se usa el binario ya
+construido en `bin/` si está presente).
 
 ```sh
-bin/llm-lan proxy start --node llm-lan-gpu
-bin/llm-lan model load NOMBRE_DEL_MODELO --node llm-lan-gpu
-bin/llm-lan model unload --node llm-lan-gpu
-bin/llm-lan proxy stop --node llm-lan-gpu
+git clone https://github.com/dcalisaya/llm-lan-server.git
+cd llm-lan-server
+bash scripts/install.sh --check   # diagnóstico de solo lectura: no cambia nada
+bash scripts/install.sh           # base + motor + asistente guiado
 ```
 
-Sustituye `NOMBRE_DEL_MODELO` por una entrada disponible de `bin/llm-lan models`.
-La opción `--node` verifica el destino local. Para entrar en otro equipo usa SSH.
-Consulta la [operación independiente del proxy y el motor](docs/operations.md#identidad-del-nodo-y-control-independiente).
+`--check` no crea entornos, descarga ni compila. `install.sh --proxy-only`
+prepara solo la base (entorno Python, `.env` y registro local), sin motor
+ni asistente. Alternativa manual: `make setup-local` (solo proxy y
+registro) o `make setup` (además resuelve el motor).
 
-## Inicio rápido
-
-Requisitos: Git, Make, Python 3.10 o posterior y Rust/Cargo 1.70 o posterior
-para las recomendaciones.
+Descarga los pesos por separado y regístralos en `config/models.yaml`
+(local, ignorado por Git; plantilla en `config/models.yaml.example`):
 
 ```sh
-make setup-local
-make recommend
-make lab
+bash scripts/download-model.sh <repositorio> <archivo> [nombre-destino]
 ```
 
-El Lab abre en `http://127.0.0.1:8090`. Detecta el equipo y muestra una
-recomendación cuando se compila el motor Rust. `make recommend` imprime
-estimaciones y comandos; `make recommend ARGS="--json"` devuelve JSON. Descarga
-los pesos por separado y configura sus rutas en `config/models.yaml`, que es
-local e ignorado por Git.
+El asistente guiado (`python scripts/assistant.py`) no acepta licencias,
+no guarda tokens y no descarga nada por su cuenta.
 
-Para un onboarding guiado (motor, presupuesto, descarga y primer arranque
-loopback), ejecuta `python scripts/assistant.py`. El asistente no acepta
-licencias, no guarda tokens y no descarga nada por su cuenta.
-
-Para arrancar un backend configurado y el proxy:
+## Uso
 
 ```sh
-make start
-make smoke
+make start     # arrancar un modelo configurado
+make smoke     # verificar salud, catálogo y chat JSON+SSE por el proxy
+make status    # estado de servicios, modelo y puertos
 ```
 
-El backend escucha en `127.0.0.1:8080`; los clientes usan el proxy estable en
-`http://127.0.0.1:8082/v1`. Para operar, usa `make status`, `make logs` y
-`make down`. Lee la [guía de operaciones](docs/operations.md) antes de habilitar
-acceso LAN.
+- Backend: `127.0.0.1:8080` (los clientes no se conectan a él).
+- Proxy: `http://127.0.0.1:8082/v1` — usa `GET /v1/models` para obtener
+  el identificador público (`llm-lan-local` en loopback, salvo que fijes
+  `API_MODEL_ID`).
+- Lab (diagnóstico local): `make lab` → `http://127.0.0.1:8090`.
+- Recomendaciones: `make recommend` (o `bin/llm-lan recommend --json`).
 
-## Perfiles de memoria
+Consola Rust (si `bin/llm-lan` está construido): `bin/llm-lan start
+<modelo>`, `status`, `restart`, `stop`, `doctor`, `models`. Para
+compilarla: `make console-build`.
 
-El recomendador incluye perfiles iniciales conservadores de memoria del sistema
-para 8, 12, 16 y 32+ GiB (no son tramos de VRAM discreta). Estima pesos, memoria del runtime y KV cache, y reserva memoria para el
-sistema operativo. El consumo real depende de la arquitectura, el contexto, el
-motor y las demás aplicaciones. En Linux con NVIDIA, compara pesos y KV cache
-con la VRAM libre y reserva espacio para el runtime en RAM. Todavía no modela la
-descarga parcial de capas ni configuraciones con varias GPU.
+## Administración
 
-## Arquitectura
+- Los servicios escuchan en loopback por defecto. Para acceso LAN fija
+  `API_HOST` con la IP de la interfaz y una clave en `LLM_LAN_API_KEY`
+  (`.env` local). El nombre anterior `LIVETOKENS_API_KEY` se acepta como
+  alias por compatibilidad. Nunca expongas un puerto sin autenticación.
+- Identidad del nodo y control independiente del proxy y el motor:
+  `LLM_LAN_NODE` y comandos `bin/llm-lan proxy …` / `model …`
+  ([guía de operaciones](docs/operations.md#identidad-del-nodo-y-control-independiente)).
+- Detener: `make down` (o `bin/llm-lan stop` para la sesión supervisada).
+  No detengas procesos por puerto sin verificar su propietario.
 
-- `recommender/`: CLI Rust y salida JSON versionada ([esquemas](docs/recommender-schema.md)).
-- `profiles/`: presupuestos de hardware y estimaciones de modelos.
-- `src/lab/`: panel local de diagnóstico de hardware y motores.
-- `src/server/`: proxy compatible con OpenAI.
-- `scripts/`: operación de motores y modelos.
-- `config/`: defaults seguros y plantilla del registro local de modelos.
+## Documentación
 
-Consulta [AGENTS.md](AGENTS.md) para contribuir, [PRODUCT_VISION.md](docs/PRODUCT_VISION.md)
-para la dirección del producto, [MASTER_PROMPT.md](MASTER_PROMPT.md) para el marco de
-ingeniería y [ROADMAP.md](docs/ROADMAP.md) para la validación de plataformas y el
-trabajo de adaptadores. Licencia Apache-2.0.
+- [Guía de operaciones](docs/operations.md) — motores, plataformas, proxy,
+  LAN, consola y recuperación.
+- [Visión de producto](docs/PRODUCT_VISION.md) — dirección y alcance.
+- [Hoja de ruta](docs/ROADMAP.md) — trabajo vigente y evidencia.
+- [ADRs](docs/adr/) — decisiones técnicas vigentes.
+- [Contrato de adaptadores](docs/adapter-contract.md) y
+  [esquemas del recomendador](docs/recommender-schema.md).
+
+## Contribuir
+
+Lee [AGENTS.md](AGENTS.md) y [MASTER_PROMPT.md](MASTER_PROMPT.md).
+Ejecuta la suite local antes de enviar cambios:
+
+```sh
+.venv/bin/python -m pytest tests/ -q
+```
+
+No descargues ni borres pesos sin petición explícita; no incluyas
+registros locales, secretos, IPs privadas ni logs en los commits.
+
+Licencia: Apache-2.0 (ver [LICENSE](LICENSE)).

@@ -26,9 +26,9 @@ comments, and docstrings in English; write user guides in Spanish.
 ## Development
 
 - Product direction lives in `docs/PRODUCT_VISION.md`; the engineering framework
-  for autonomous initiatives is `MASTER_PROMPT.md`.
-- Rust recommendation engine: `recommender/`.
-- Python API, Lab, and runtime integration: `src/` and `scripts/`.
+  for autonomous initiatives is `MASTER_PROMPT.md`. User guides are in Spanish; keep the documentation set pruned (README + docs/ only; no local journals or duplicate design docs).
+- Rust recommendation engine and console/proxy: `recommender/` and `console/`.
+- Python API fallback, Lab, and runtime integration: `src/` and `scripts/`.
 - Keep recommendation input and output schemas documented and versioned.
 - Keep macOS Apple Silicon and Linux x86_64 behavior explicit; report unknown
   hardware fields rather than guessing.
@@ -37,5 +37,5 @@ comments, and docstrings in English; write user guides in Spanish.
 
 ## Product acceptance
 
-- Follow accepted [ADR-004](docs/adr/004-onboarding-fresh-install.md): platform-aware, read-only viability preflight before installation changes; no unsupported compatibility promises.
+- Follow accepted [ADR-004](docs/adr/004-onboarding-fresh-install.md): platform-aware, read-only viability preflight before installation changes; no unsupported compatibility promises. `scripts/install.sh` is the entry point; keep its `--check` read-only.
 - Every milestone identifies which of the five product acceptance questions it addresses and records evidence and remaining gaps. Full onboarding success requires verified proxy inference and SERVICE_READY, not merely a healthy backend.

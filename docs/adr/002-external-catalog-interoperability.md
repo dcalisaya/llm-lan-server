@@ -15,7 +15,7 @@ no depende de tener el catálogo más grande: importa elegir una configuración
 viable, comprobarla y mantenerla operativa con recursos limitados.
 
 La base del proyecto incluye el recomendador Rust, perfiles de memoria,
-Lab, asistente, proxy FastAPI y adaptadores. Las recomendaciones de
+Lab, asistente, proxy OpenAI-compatible y adaptadores. Las recomendaciones de
 `profiles/hardware.json` v1 son una selección pequeña y conservadora (ocho
 entradas de candidatos en cuatro perfiles, con un modelo repetido); no son
 una base exhaustiva de modelos ni una matriz de VRAM nominal. El cierre

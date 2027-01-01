@@ -1,6 +1,6 @@
 # ADR-001: Resolución del motor, plataformas y asistente de configuración
 
-- **Estado:** Aceptado; implementación pendiente
+- **Estado:** Aceptado e implementado (criterios de aceptación marcados abajo); las adendas registran la evidencia posterior
 - **Fecha:** 2026-12-24
 - **Ámbito:** instalación local, selección de motor y onboarding
 
@@ -391,6 +391,6 @@ efectivo de `/api/ps`/`/api/show` (POST-only), y la ownership queda en la
 biblioteca de Ollama (`ollama pull`/`rm`; el repositorio nunca descarga ni
 borra). El E2E proxy→Ollama pasó (chat JSON + SSE; `smoke.py` ahora acepta
 backends sin `/health` con la regla de salud por catálogo) y `--vision`
-falló claro (HTTP 400) sobre el modelo de solo texto. La exposición en
-onboarding y los scripts de arranque queda como decisión de producto; la
-operación es por consola (CLI + daemon), sin dependencia de la App de macOS.
+falló claro (HTTP 400) sobre el modelo de solo texto. La exposición operativa (`start-ollama-bg.sh`, `make ollama-bg`, etiqueta de
+`/runtime`) se implementó y validó después; el onboarding sigue aplazado.
+La operación es por consola (CLI + daemon), sin dependencia de la App de macOS.

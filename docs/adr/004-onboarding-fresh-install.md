@@ -1,12 +1,12 @@
 # ADR-004: Onboarding seguro, consciente de plataforma y viabilidad
 
-- **Estado:** Aceptado por el propietario (2026-12-27); implementación y validación pendientes. Efectivo al integrar este PR.
+- **Estado:** Aceptado por el propietario (2026-12-27). Implementación parcial: `scripts/install.sh` existe con preflight de solo lectura, `--check` y `--proxy-only` verificados en Apple Silicon; quedan pendientes la viabilidad por presupuesto/tarea, las instalaciones limpias de Linux CPU y Apple Silicon dedicadas y las brechas de consentimiento del asistente (ver ROADMAP).
 - **Ámbito:** instalación nueva, diagnóstico, primer servicio y criterios permanentes de aceptación del producto.
-- **Relación:** [ADR-001](001-engine-platform-assistant.md), [ADR-003 (propuesto)](003-product-first-operational-compatibility.md), [guía de implementación](../onboarding-fresh-install.md). No aprueba automáticamente ADR-003 ni amplía la matriz certificada.
+- **Relación:** [ADR-001](001-engine-platform-assistant.md), [ADR-003 (propuesto)](003-product-first-operational-compatibility.md). No aprueba automáticamente ADR-003 ni amplía la matriz certificada.
 
 ## D1 — Preflight antes de invertir tiempo o modificar el equipo
 
-Un único punto de entrada tras clonar y revisar el código: `bash scripts/install.sh` (pendiente de implementar). El diagnóstico inicial es de solo lectura, sin venv, descargas, compilación ni cambios de configuración. Reutilizar una sonda stdlib compartida con setup/asistente/Lab; no duplicar reglas. Detectar OS y versión, arquitectura real (incluida traducción Rosetta), WSL2, CPU, RAM total y disponible, presión de memoria cuando observable, GPU y aceleración, VRAM total/libre por GPU, drivers/toolkit, espacio libre en destino, herramientas y versiones, motores instalados y modelos locales conocidos. No sumar RAM y VRAM ni memorias de distintas GPU. Unknown es explícito; una GPU detectada no demuestra aceleración funcional.
+Un único punto de entrada tras clonar y revisar el código: `bash scripts/install.sh` (implementado en su primera etapa). El diagnóstico inicial es de solo lectura, sin venv, descargas, compilación ni cambios de configuración. Reutilizar una sonda stdlib compartida con setup/asistente/Lab; no duplicar reglas. Detectar OS y versión, arquitectura real (incluida traducción Rosetta), WSL2, CPU, RAM total y disponible, presión de memoria cuando observable, GPU y aceleración, VRAM total/libre por GPU, drivers/toolkit, espacio libre en destino, herramientas y versiones, motores instalados y modelos locales conocidos. No sumar RAM y VRAM ni memorias de distintas GPU. Unknown es explícito; una GPU detectada no demuestra aceleración funcional.
 
 Evaluar la tarea solicitada (texto por defecto; visión opcional), contexto, pesos, KV cache, overhead, reserva OS, disco para artefactos y temporales, y compatibilidad de versión/arquitectura. No exigir GPU ni un mínimo universal de RAM sin evidencia; no convertir perfiles de 8/12/16/32 GiB en certificación. Resultado por configuración:
 

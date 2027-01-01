@@ -2,7 +2,7 @@
 
 ## Propósito
 
-Evolucionar LLM LAN Server como infraestructura local de IA privada que ayuda a elegir y operar modelos según el hardware. Conservar el recomendador Rust, el proxy FastAPI, el Lab y los motores existentes. La visión se describe en [docs/PRODUCT_VISION.md](docs/PRODUCT_VISION.md); [docs/ROADMAP.md](docs/ROADMAP.md) organiza el trabajo y [ADR-001](docs/adr/001-engine-platform-assistant.md) registra decisiones vigentes.
+Evolucionar LLM LAN Server como infraestructura local de IA privada que ayuda a elegir y operar modelos según el hardware. Conservar el recomendador Rust, el proxy (Rust integrado, Python como respaldo), el Lab y los motores existentes. La visión se describe en [docs/PRODUCT_VISION.md](docs/PRODUCT_VISION.md); [docs/ROADMAP.md](docs/ROADMAP.md) organiza el trabajo y [ADR-001](docs/adr/001-engine-platform-assistant.md) registra decisiones vigentes.
 
 ## Preparación y descubrimiento
 
@@ -18,7 +18,7 @@ No repetir pruebas de plataforma cerradas si no hay regresión/cambio relevante;
 
 ## Diseño y construcción
 
-Definir el problema, usuarios, experiencia mínima, alternativas, límites y criterios verificables antes de implementar una capacidad importante. Mantener operación sin interfaz gráfica (cualquier interfaz visual es opcional y aditiva, nunca requisito) y contratos versionados cuando sean necesarios. Preferir Rust para el cálculo de sistemas y conservar Python para integraciones y el proxy cuando resulte adecuado. Registrar decisiones arquitectónicas en ADR y mantener el roadmap como fuente de planificación.
+Definir el problema, usuarios, experiencia mínima, alternativas, límites y criterios verificables antes de implementar una capacidad importante. Mantener operación sin interfaz gráfica (cualquier interfaz visual es opcional y aditiva, nunca requisito) y contratos versionados cuando sean necesarios. Preferir Rust para el cálculo de sistemas, consola y proxy, y conservar Python para integraciones y herramientas cuando resulte adecuado. Registrar decisiones arquitectónicas en ADR y mantener el roadmap como fuente de planificación.
 
 Las capacidades candidatas incluyen diagnóstico de memoria y aceleradores; estimaciones explicables de pesos, KV cache y contexto; adaptadores de motores; mediciones reproducibles; selección basada en evidencia; y una API privada estable. Elegir capacidades concretas según su valor y no presentarlas como existentes antes de implementarlas. Evitar degradar la calidad silenciosamente o mostrar mediciones inventadas.
 
