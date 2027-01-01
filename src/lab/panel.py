@@ -1,8 +1,7 @@
 """Serve a read-only laboratory panel on loopback."""
 
 from pathlib import Path
-import json
-import subprocess
+from .recommendations import recommendations
 
 import uvicorn
 from fastapi import FastAPI
@@ -28,17 +27,7 @@ def index():
 @app.get("/api/diagnostics")
 def diagnostics():
     hardware = detect_hardware(PROJECT_DIR)
-    binary = PROJECT_DIR / "recommender/target/release/llm-lan-server-recommend"
-    recommendation = None
-    if binary.is_file():
-        try:
-            result = subprocess.run(
-                [str(binary), "--profiles", str(PROJECT_DIR / "profiles/hardware.json"), "--json", "--all-profiles"],
-                cwd=PROJECT_DIR, capture_output=True, text=True, timeout=5, check=True,
-            )
-            recommendation = json.loads(result.stdout)
-        except (OSError, subprocess.SubprocessError, ValueError):
-            recommendation = {"error": "No se pudo calcular la recomendación."}
+    recommendation = recommendations(PROJECT_DIR)
     return {
         "hardware": hardware,
         "engine": resolve_engine(),

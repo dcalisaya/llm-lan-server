@@ -179,7 +179,7 @@ def resolve_engine(
     reason += (
         " Next step: install one with your platform package manager "
         "(e.g. `brew install llama.cpp` on macOS), set LLAMA_CPP_PATH to an "
-        "existing binary, or run `bash scripts/setup.sh` to build from source."
+        "existing binary, or run `bash scripts/setup.sh --build` to build from source."
     )
     return {"path": None, "source": None, "reason": reason}
 

@@ -38,7 +38,7 @@ import urllib.request
 ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT_DIR)
 
-from src.server.config import get_server_config  # noqa: E402
+from src.server.config import api_key, get_server_config  # noqa: E402
 
 _server_config = get_server_config()
 BACKEND_PORT = int(os.getenv("SMOKE_BACKEND_PORT", _server_config["port"]))
@@ -51,7 +51,7 @@ API_BASE = os.getenv(
     "SMOKE_API_BASE",
     f"http://{os.getenv('API_HOST', '127.0.0.1')}:{API_PORT}",
 )
-API_KEY = os.getenv("LIVETOKENS_API_KEY", "")
+API_KEY = api_key()
 V1 = API_BASE.rstrip("/") + "/v1"
 SKIP_RESTART = os.getenv("SMOKE_SKIP_RESTART", "").lower() in ("1", "true", "yes")
 

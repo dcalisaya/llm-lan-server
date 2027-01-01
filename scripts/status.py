@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 from src.server.adapters import get_adapter
 from src.server.engine import resolve_engine
 from src.server.files import usable_file
+from src.server.config import api_key as resolve_api_key
 
 LOGS = ROOT / "logs"
 
@@ -96,7 +97,7 @@ def main() -> int:
     api_port = os.getenv("API_PORT") or env.get(
         "API_PORT", str(server_cfg.get("api_port", 8082))
     )
-    api_key = os.getenv("LIVETOKENS_API_KEY") or env.get("LIVETOKENS_API_KEY", "")
+    api_key = resolve_api_key(env)
 
     backend_url = f"http://{backend_host}:{backend_port}"
     public_url = f"http://{api_host}:{api_port}/v1"
@@ -150,7 +151,7 @@ def main() -> int:
     if not runtime_auth_error and backend_kind == "llama.cpp" and backend_version == "unknown":
         backend_version = llama_version()
     if runtime_auth_error:
-        print("Runtime:    unavailable (API returned HTTP 401; check LIVETOKENS_API_KEY)")
+        print("Runtime:    unavailable (API returned HTTP 401; check LLM_LAN_API_KEY)")
     else:
         print(f"Runtime:    {backend_kind} ({backend_version})")
     # Engine resolution is reported independently of the proxy: the found

@@ -3,7 +3,6 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
-source "$PROJECT_DIR/.venv/bin/activate" 2>/dev/null || true
 # Source .env without clobbering variables already set by the caller (same
 # rule as start-server.sh), so API_HOST/API_PORT overrides survive.
 if [ -f "$PROJECT_DIR/.env" ]; then
@@ -18,7 +17,7 @@ fi
 HOST="${API_HOST:-127.0.0.1}"
 PORT="${API_PORT:-8082}"
 source "$SCRIPT_DIR/api-host-guard.sh"
-check_api_bind "$HOST" "${LIVETOKENS_API_KEY:-}"
+check_api_bind "$HOST" "${LLM_LAN_API_KEY:-${LIVETOKENS_API_KEY:-}}"
 PID_FILE="$PROJECT_DIR/logs/api.pid"
 LOG_FILE="$PROJECT_DIR/logs/api.log"
 mkdir -p "$PROJECT_DIR/logs"
@@ -42,10 +41,8 @@ if port_in_use "$PORT"; then
     echo "Error: port $PORT is already occupied by a process not owned by this LLM LAN Server instance." >&2
     exit 1
 fi
-PYTHON="$PROJECT_DIR/.venv/bin/python"
-if [ ! -x "$PYTHON" ]; then PYTHON="python3"; fi
-
-nohup "$PYTHON" -m uvicorn src.server.app:app --host "$HOST" --port "$PORT" \
+export API_HOST="$HOST" API_PORT="$PORT"
+nohup bash "$SCRIPT_DIR/run-api.sh" \
     >"$LOG_FILE" 2>&1 < /dev/null &
 PID=$!
 echo "$PID" > "$PID_FILE"

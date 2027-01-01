@@ -16,18 +16,7 @@ PORT="${API_PORT:-8082}"
 PID=""
 if [ -f "$PID_FILE" ]; then PID=$(cat "$PID_FILE"); fi
 
-port_in_use() {
-    if command -v lsof >/dev/null 2>&1; then
-        lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t >/dev/null 2>&1
-    elif command -v ss >/dev/null 2>&1; then
-        ss -ltnH "sport = :$PORT" 2>/dev/null | grep -q LISTEN
-    else
-        return 1
-    fi
-}
-
-LISTENING_BEFORE=false
-if port_in_use; then LISTENING_BEFORE=true; fi
+source "$PROJECT_DIR/scripts/listener-guard.sh"
 
 wait_for_stop() {
     local attempt=0
@@ -45,20 +34,6 @@ wait_for_stop() {
     done
     return 1
 }
-
-# Recover a missing or stale PID file only when the listener's working
-# directory identifies this LLM LAN Server checkout. Never kill an arbitrary
-# process merely because it owns the configured port.
-if [ -n "$PID" ] && ! kill -0 "$PID" 2>/dev/null; then
-    PID=""
-fi
-if [ -z "$PID" ] && port_in_use && command -v lsof >/dev/null 2>&1; then
-    LISTENER_PID=$(lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -n 1 || true)
-    if [ -n "$LISTENER_PID" ] && lsof -a -p "$LISTENER_PID" -d cwd -Fn 2>/dev/null \
-        | grep -Fqx "n$PROJECT_DIR"; then
-        PID="$LISTENER_PID"
-    fi
-fi
 
 if [ -z "$PID" ]; then
     if port_in_use; then
@@ -89,6 +64,7 @@ if wait_for_stop; then
 fi
 
 echo "API process $PID did not stop after 10 seconds; sending SIGKILL." >&2
+verify_listener
 kill -KILL "$PID" 2>/dev/null || true
 ATTEMPT=0
 while port_in_use && [ "$ATTEMPT" -lt 20 ]; do

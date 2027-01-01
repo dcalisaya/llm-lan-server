@@ -60,7 +60,7 @@ echo "==> LLM LAN Server installer (ADR-004)"
 
 # ── Stage DIAGNOSED: read-only preflight (stdlib probes; no venv, no changes).
 echo "-- Preflight (read-only, sin venv) --"
-"$PY_BIN" - "$PROJECT_DIR" <<'PY'
+"$PY_BIN" -B - "$PROJECT_DIR" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
 root = sys.argv[1]
@@ -69,13 +69,28 @@ try:
     hw = detect_hardware(root)
     mem = hw.get("memory_bytes")
     gib = round(mem / 1024**3, 1) if mem else None
-    print(f"  Sistema:   {hw.get('system')} {hw.get('architecture')}")
+    version = hw.get('os_version')
+    print(f"  Sistema:   {hw.get('system')} {hw.get('architecture')}"
+          + (f" {version}" if version else ""))
     print(f"  CPU:       {hw.get('cpu') or 'desconocido'}")
     print(f"  RAM:       {str(gib) + ' GiB' if gib is not None else 'desconocida'}"
           + (" (unificada con GPU)" if hw.get("memory_shared_with_gpu") else ""))
+    avail = hw.get("memory_available_bytes")
+    if avail is not None:
+        print(f"  RAM disponible: ~{round(avail / 1024**3, 1)} GiB")
+    if hw.get("metal_support"):
+        print(f"  Metal:     {hw['metal_support']} (aceleración por comprobar con inferencia real)")
+    if hw.get("rosetta"):
+        print("  Nota:      ejecutando bajo Rosetta (x86_64 traducido); la ruta nativa es arm64")
     gpus = hw.get("gpus") or []
     gpu_txt = " / ".join(g.get("name", "?") for g in gpus) if gpus else "sin GPU dedicada detectada"
     print(f"  GPU:       {gpu_txt}")
+    for gpu in gpus:
+        if "memory_total_mib" in gpu:
+            free = gpu.get("memory_free_mib")
+            total = gpu.get("memory_total_mib")
+            print(f"    {gpu['name']} · VRAM disponible/total (MiB): "
+                  f"{free if free is not None else '?'} / {total if total is not None else '?'}")
     disk = hw.get("disk_free_bytes")
     print(f"  Disco:     {str(round(disk / 1024**3, 1)) + ' GiB libres' if disk else 'desconocido'}")
 except Exception as exc:  # detection must never hard-fail the installer
@@ -89,39 +104,51 @@ try:
         print("  Motor:     no encontrado")
 except Exception as exc:
     print(f"  (motor no resuelto: {exc})")
-# Rosetta / WSL2 detection (ADR-004 D1: real architecture, not assumed).
-import os, platform, subprocess
+# WSL2 detection (ADR-004 D1: real environment, not assumed). Rosetta is
+# reported by the shared probe above (hardware.rosetta).
+import platform, subprocess
 def _out(*cmd):
     try:
         return subprocess.check_output(cmd, text=True, stderr=subprocess.DEVNULL, timeout=3).strip()
     except Exception:
         return ""
-if platform.system() == "Darwin":
-    if _out("sysctl", "-n", "sysctl.proc_translated") == "1":
-        print("  Nota:      ejecutando bajo Rosetta (x86_64 traducido); la ruta nativa es arm64")
-elif platform.system() == "Linux":
+if platform.system() == "Linux":
     ver = _out("uname", "-r").lower() + _out("cat", "/proc/version").lower()
     if "microsoft" in ver or "wsl" in ver:
         print("  Nota:      entorno WSL2 (ruta Linux dentro de WSL2; Windows nativo fuera de v1)")
+import os
+from pathlib import Path
+directory = Path(os.environ.get("LLM_MODELS_DIR") or "models")
+print(f"  Inventario GGUF: {directory}")
+def report_error(error):
+    print(f"    Inventario incompleto: {error}")
+
+for folder, _, files in os.walk(directory, onerror=report_error):
+    for name in sorted(files):
+        if not name.lower().endswith(".gguf"):
+            continue
+        path = Path(folder) / name
+        try:
+            if path.is_file():
+                kind = "Proyector" if "mmproj" in name.lower() else "Pesos"
+                print(f"    {kind} · {path.relative_to(directory)} · {path.stat().st_size / 2**30:.2f} GiB")
+        except OSError as error:
+            report_error(error)
+print("    Clasificación por nombre. Compatibilidad y memoria de ejecución sin verificar.")
 PY
 
-# Required tools (hard stop) + optional tools (report only; never auto-install).
-missing=""
-for t in git python3; do command -v "$t" >/dev/null 2>&1 || missing="$missing $t"; done
-if [ -n "$missing" ]; then
-  echo "ERROR: faltan requisitos obligatorios:$missing" >&2
-  echo "Instálalos y reintenta (ver docs/operations.md, matriz de plataformas)." >&2
-  exit 1
-fi
-echo "  Herramientas obligatorias: ok (git, python3)"
-for t in make cmake cargo brew hf; do
-  command -v "$t" >/dev/null 2>&1 || echo "  nota: '$t' no encontrado — opcional según plataforma (docs/operations.md)"
+# Git is only needed to clone sources.
+for t in make git cmake cargo; do
+  command -v "$t" >/dev/null 2>&1 || echo "  '$t' no encontrado en PATH (ver docs/operations.md)"
 done
-# Known local models (report; the assistant owns download/registry).
-shopt -s nullglob
-ggufs=(models/*.gguf)
-echo "  Modelos locales: ${#ggufs[@]} GGUF en models/"
-shopt -u nullglob
+if [ "$(uname -s)" = Linux ] && command -v nvidia-smi >/dev/null; then
+  nvidia-smi --query-gpu=driver_version --format=csv || echo "Driver NVIDIA desconocido"
+  if command -v nvcc >/dev/null; then
+    nvcc --version | tail -1 || echo "  Versión de nvcc desconocida"
+  else
+    echo "  nvcc ausente en PATH. Para compilar con CUDA, verifica el toolkit."
+  fi
+fi
 
 if [ "$CHECK_ONLY" = true ]; then
   echo "--check: diagnóstico de solo lectura completado; no se modificó nada."
@@ -156,6 +183,9 @@ else
       fi
       ;;
     Linux)
+      if command -v nvidia-smi >/dev/null && [ "$(uname -m)" = x86_64 ]; then
+        echo "     Ubuntu NVIDIA: bash scripts/prepare-cuda.sh (candidato aislado, descarga ~800 MiB)."
+      fi
       echo "     Linux CPU (build por defecto):  bash scripts/setup.sh --build"
       echo "     CUDA opt-in: define GGML_CUDA=ON + CMAKE_CUDA_ARCHITECTURES + CUDA_TOOLKIT_ROOT en .env, luego build."
       # Compilation needs explicit consent; --yes never compiles (ADR-004 D3).
@@ -175,12 +205,27 @@ else
   esac
 fi
 
+# No engine after the platform-aware step: stop with a concrete next action
+# instead of letting the assistant claim progress without a backend.
+ENGINE_PATH=$("$VENV_PY" src/server/engine.py --fields 2>/dev/null | sed -n '1p' || true)
+if [ -z "$ENGINE_PATH" ]; then
+  echo "ERROR: no hay motor utilizable. Instala uno con el comando de arriba y reintenta." >&2
+  exit 1
+fi
+
 # ── Stages MODEL_READY -> SERVICE_READY: guided flow via the assistant.
 # The assistant owns the safe, idempotent flow: detect -> resolve engine ->
 # model choice -> explicit download -> registry (backup) -> loopback start ->
 # /health + /v1/models verification. It reports the concrete next step on failure.
+# --yes only when ASSUME_YES is literally true; ${VAR:+--yes} would expand
+# even for ASSUME_YES=false (non-empty), auto-confirming sensitive prompts.
+# Conditional invocation (not an array) keeps this safe on macOS bash 3.2.
 echo "==> Asistente guiado (modelo -> descarga explícita -> arranque -> verificación)"
-"$VENV_PY" scripts/assistant.py ${ASSUME_YES:+--yes}
+if [ "$ASSUME_YES" = true ]; then
+  "$VENV_PY" scripts/assistant.py --yes
+else
+  "$VENV_PY" scripts/assistant.py
+fi
 
 echo ""
 echo "✓ Instalación finalizada. Siguiente: make smoke, make console, make lab."

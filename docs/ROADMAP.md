@@ -10,6 +10,8 @@ criterios de aceptación.
 Decisión aceptada por el propietario: [ADR-004](adr/004-onboarding-fresh-install.md). Ver [diseño corregido](onboarding-fresh-install.md).
 
 - [ ] P0: preflight compartido de solo lectura por OS, arquitectura, recursos y viabilidad antes de cambios; corregir flags y consentimiento de setup/asistente.
+  Avance macOS (primera etapa): sonda compartida con versión de macOS, memoria disponible, Rosetta y Metal (`src/lab/hardware.py`); `setup.sh` valida flags antes de mutar; `install.sh` corrige la expansión de `--yes`, detiene sin motor y muestra el preflight enriquecido. Verificado en Apple M4 Max 36 GiB (Metal 4): `--check` solo lectura y smoke JSON+SSE con llama.cpp vía Homebrew. Pendiente: viabilidad por presupuesto/tarea, instalación limpia Apple Silicon dedicada y flags del asistente.
+  Primera ejecución guiada: tras `Arranque y verificación` el asistente ahora arranca y verifica el proxy en loopback (catálogo vía proxy; host no-loopback en `.env` se reporta `skipped`, nunca se expone implícitamente) y, solo en TTY interactivo, ofrece el menú guiado de la consola para elegir el modelo de trabajo, cerrando con una tarjeta de cliente sin secretos. Verificado en vivo en loopback; sin GUI de chat (la visión manda probarla tras demostrar utilidad).
 - [ ] P0: estados explícitos, registro seguro, instalador dedicado y verificación real de proxy JSON/SSE hasta SERVICE_READY.
 - [ ] P0: instalación limpia Apple Silicon y Linux CPU, medir tiempo/intervenciones; conservar línea base CUDA y completar piloto de cinco jornadas.
 - [ ] P1: recomendación local-first basada en evidencia y comparación de motores según tarea; actualización Candidate y rollback Stable verificado.
@@ -369,4 +371,67 @@ siendo prioridades, no compromisos.
 - Plataformas explícitas: reportar campos de hardware desconocidos en vez de
   adivinar.
 - Loopback por defecto; acceso LAN solo con host explícito y
-  `LIVETOKENS_API_KEY`.
+  `LLM_LAN_API_KEY` (alias anterior admitido).
+
+### Piloto de recuperación en Linux NVIDIA — preguntas 1 y 3 de ADR-004
+
+En Ubuntu 24.04 x86_64 sin Git ni entorno virtual, el diagnóstico identificó CPU, RAM disponible, VRAM y archivos GGUF anidados. Para inspeccionar un respaldo sin copiarlo ni activar modelos, ejecuta desde el proyecto:
+
+```bash
+LLM_MODELS_DIR="/ruta/al/respaldo/models" bash scripts/install.sh --check
+```
+
+La variable solo controla el inventario. La clasificación de proyectores depende del nombre del archivo. Dos ejecuciones de `bash scripts/install.sh --proxy-only` conservaron el contenido de la configuración y del registro. Quedan pendientes el presupuesto de memoria por contexto, el registro del modelo, la validación de CUDA y la inferencia JSON y SSE por el proxy antes de declarar SERVICE_READY.
+
+### Motor CUDA y actualización de llama.cpp — preguntas 1 a 5 de ADR-004
+
+En Ubuntu x86_64 con NVIDIA, ejecuta `bash scripts/prepare-cuda.sh` para preparar el candidato b13368 de CUDA 12.8 en un directorio aislado. Descarga unos 800 MiB, verifica ambos SHA-256 y comprueba que el motor enumera un dispositivo CUDA. Para probarlo, usa la ruta indicada en el campo `llama_cpp_path` del modelo local. Conserva la ruta anterior para volver a ella. Una variable LLAMA_CPP_PATH tiene prioridad sobre el registro.
+
+Con el entorno preparado, ejecuta `make engine-check` o `make engine-check MODEL_NAME=nombre-del-modelo`. La consulta manual a GitHub compara el número de compilación local con la versión estable y con las compilaciones recientes. No instala actualizaciones ni certifica compatibilidad. Si trabajas sin conexión, omite esta consulta.
+
+Piloto de texto con Muse-Glimmer 30B IQ3_XXS a 2048 tokens en RTX 5070 Ti. La petición inicial con 64 tokens devolvió contenido vacío. Con 512 y esfuerzo bajo se obtuvo el resultado correcto por JSON y SSE a través del proxy en dos arranques, el segundo desde el registro. Se detuvieron los procesos propios. Pendientes la comparación con otro motor, visión, estabilidad prolongada, promoción y reversión de una actualización. La compilación desde fuentes fijada a fd36a77 es una ruta independiente pendiente de revalidación.
+
+### Comparación CUDA y retorno al motor configurado — preguntas 2, 4 y 5
+
+Muse-Glimmer 30B IQ3_XXS, texto, 2048 tokens de contexto, temperatura cero, esfuerzo bajo, límite de 512. Cinco arranques alternos b13368 → b13865 → b13368 → b13865 → b13368. Las 20 respuestas del proxy (10 JSON y 10 SSE) dieron 42 para 17 + 25. El registro permaneció idéntico. La generación observada fue de 65,1–66,5 y 66,9–67,2 tokens/s respectivamente. La primera solicitud de b13865 tardó 4,24 s y al reiniciar, 1,23 s. Sin atribuir causalidad. Se conserva b13368 como selección local. Pendientes la promoción persistente y su reversión, la continuidad durante el cambio y cargas variadas. Véase [operación](operations.md#probar-otra-versión-cuda-sin-cambiar-el-registro).
+
+### Consola por SSH — preguntas 1, 3, 4 y 5
+
+Desde el menú se probó b13865 y se volvió al arranque normal b13368 con contexto de 2048 tokens. Ambas versiones resolvieron una suma por JSON y SSE desde el proxy y liberaron los puertos tras la parada. Recomendaciones Rust del catálogo verificadas en macOS. Faltan el binario Rust en el piloto Linux y la promoción persistente desde el menú.
+
+### Panel Rust por SSH — preguntas 1, 3 y 4
+
+Se eligió Ratatui con controlador de operaciones compartido para conservar la navegación por teclado, los comandos directos y el menú clásico para terminales sin TTY. El panel usa el contrato local snapshot v1. En Linux x86_64, una sesión con pseudoterminal por SSH abrió el recomendador Rust, inició el modelo local, verificó la suma por JSON y SSE en el proxy, canceló una parada y confirmó la siguiente. Ambos puertos quedaron libres. Pruebas de renderizado en cuatro tamaños en macOS y Linux. El recomendador ya está compilado en el piloto. Pendientes distribución de binarios verificados, interacción nativa para las acciones que aún abren texto y validación de usabilidad con operadores.
+
+### Consola y recomendador en un ejecutable — preguntas 1, 3 y 5
+
+En Linux x86_64 se sustituyeron dos directorios de compilación Rust (746 archivos, 173 MiB) por un único ejecutable de 856 KiB. La cifra excluye Python, perfiles, scripts, motores y pesos. La opción 9 utiliza la biblioteca Rust directamente. El Lab y la CLI consumen el mismo ejecutable. Se comparó el JSON v1 de todos los perfiles con la salida anterior en macOS y Linux. Pendientes empaquetado multiplataforma y reducción de las dependencias de operación.
+
+### Diagnóstico e inventario nativos — preguntas 1, 3 y 4
+
+El panel Ratatui, el diagnóstico, el inventario del registro y el cálculo de recomendaciones se ejecutan en Rust. En macOS Apple Silicon y Linux x86_64 se probaron 12 casos Rust por plataforma. En Linux la consola identificó el único modelo con pesos presentes, diferenció un proxy degradado y verificó el estado conectado al iniciar una instancia aislada. El cliente recibió la suma correcta en JSON y SSE. El binario Linux con lectura YAML ocupa aproximadamente 1,1 MiB. Quedan en Python y Bash la operación del servicio, el preflight de instalación y el descubrimiento de archivos sin registrar.
+
+### Supervisor local en Rust · preguntas 3 y 4
+
+En Linux con CUDA se verificaron el inicio de llama.cpp, el reinicio con los
+mismos puertos y la parada desde la CLI. El proxy devolvió 42 para 17 + 25
+en JSON y SSE. La parada liberó ambos puertos de prueba y conservó un proxy
+ajeno al supervisor. Quedan pendientes la prueba del ciclo completo en macOS,
+la validación con un cliente de desarrollo y la comprobación de SERVICE_READY
+desde una instalación limpia.
+
+### Proxy OpenAI en Rust · preguntas 3 y 4
+
+Las pruebas HTTP en macOS y Linux cubren autenticación, catálogo, errores,
+SSE incremental y arranque sin entorno Python. En Linux con llama.cpp y CUDA
+el asistente verificó el catálogo y la inferencia respondió 42 para 17 + 25
+por JSON y SSE con el identificador público. Falta validar otros motores con
+cargas reales y el recorrido completo hasta SERVICE_READY en instalación limpia.
+
+### Identidad pública y parada local · preguntas 3, 4 y 5
+
+Las pruebas HTTP de macOS y Linux verifican la prioridad de LLM_LAN_API_KEY,
+la compatibilidad con la clave anterior y el rechazo de paradas sin PID
+registrado. La identidad pública admite API_MODEL_ID para conservar los
+clientes existentes. Queda pendiente validar la selección del equipo desde
+varios clientes LAN y las paradas de motores que delegan el puerto a un hijo.

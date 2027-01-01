@@ -4,8 +4,44 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
+# Validate flags BEFORE any side effect (venv, pip, .env, registry, build)
+# so an invalid invocation never mutates the environment (ADR-004 D2/D3).
+PROXY_ONLY=false
+FORCE_BUILD=false
+for arg in "$@"; do
+    case "$arg" in
+        --proxy-only) PROXY_ONLY=true ;;
+        --build) FORCE_BUILD=true ;;
+        *) echo "Unknown option: $arg" >&2; exit 2 ;;
+    esac
+done
+if [ "$PROXY_ONLY" = true ] && [ "$FORCE_BUILD" = true ]; then
+    echo "--proxy-only and --build are incompatible: --proxy-only never builds an engine." >&2
+    exit 2
+fi
+
 if [ -f "$PROJECT_DIR/.env" ]; then
     source "$PROJECT_DIR/.env"
+fi
+
+# The source baseline is independent of the prebuilt CUDA candidate.
+revision=fd36a77cf9f29abaabf0ab43dbd0667110077e15
+if [ "$FORCE_BUILD" = true ]; then
+    for tool in git cmake c++; do
+        command -v "$tool" >/dev/null || { echo "Falta $tool" >&2; exit 1; }
+    done
+    if [ -e "$PROJECT_DIR/llama.cpp" ]; then
+        echo "Ya existe llama.cpp. Conserva la instalación y compila en una copia limpia." >&2
+        exit 1
+    fi
+    if [ "${GGML_CUDA:-OFF}" = ON ]; then
+        compiler="${CUDA_COMPILER:-nvcc}"
+        if [ -n "${CUDA_TOOLKIT_ROOT:-}" ]; then
+            compiler="${CUDA_COMPILER:-$CUDA_TOOLKIT_ROOT/bin/nvcc}"
+        fi
+        "$compiler" --version
+        nvidia-smi --query-gpu=name,compute_cap --format=csv
+    fi
 fi
 
 echo "==> LLM LAN Server setup"
@@ -42,16 +78,6 @@ fi
 
 mkdir -p "$PROJECT_DIR/models" "$PROJECT_DIR/logs"
 
-PROXY_ONLY=false
-FORCE_BUILD=false
-for arg in "$@"; do
-    case "$arg" in
-        --proxy-only) PROXY_ONLY=true ;;
-        --build) FORCE_BUILD=true ;;
-        *) echo "Unknown option: $arg" >&2; exit 2 ;;
-    esac
-done
-
 if [ "$PROXY_ONLY" = true ]; then
     echo "Configuración local lista. Ejecuta make start para elegir un modelo."
     exit 0
@@ -77,12 +103,15 @@ if [ -n "$ENGINE_PATH" ]; then
 else
     [ -n "$ENGINE_REASON" ] && echo "  $ENGINE_REASON"
 
-    if [ ! -d "$PROJECT_DIR/llama.cpp" ]; then
-        echo "Cloning llama.cpp..."
-        git clone --depth 1 https://github.com/ggerganov/llama.cpp.git "$PROJECT_DIR/llama.cpp"
-    fi
+    (
+        if [ "$FORCE_BUILD" != true ]; then
+            echo "Sin motor. Para compilar explícitamente: bash scripts/setup.sh --build" >&2
+            exit 1
+        fi
+        git init -q "$PROJECT_DIR/llama.cpp"
+        git -C "$PROJECT_DIR/llama.cpp" fetch --depth 1 https://github.com/ggml-org/llama.cpp.git "$revision"
+        git -C "$PROJECT_DIR/llama.cpp" checkout --detach "$revision"
 
-    if [ ! -f "$PROJECT_DIR/llama.cpp/build/bin/llama-server" ]; then
         echo "Building llama.cpp..."
         CMAKE_ARGS=(
             -B "$PROJECT_DIR/llama.cpp/build"
@@ -101,7 +130,7 @@ else
         fi
         cmake "${CMAKE_ARGS[@]}"
         cmake --build "$PROJECT_DIR/llama.cpp/build" --target llama-server -j "$(nproc 2>/dev/null || sysctl -n hw.ncpu)"
-    fi
+    )
 fi
 
 echo ""

@@ -4,7 +4,6 @@ Proxies requests to the selected local inference backend.
 """
 
 from contextlib import asynccontextmanager
-import os
 from pathlib import Path
 import secrets
 import time
@@ -15,6 +14,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 
 from .adapters import get_adapter
 from .config import (
+    api_key,
     get_effective_profile,
     get_public_model_id,
     get_server_config,
@@ -204,11 +204,11 @@ app = FastAPI(
 
 @app.middleware("http")
 async def require_api_key(request: Request, call_next):
-    """Require a bearer token when LIVETOKENS_API_KEY is configured."""
-    expected = os.getenv("LIVETOKENS_API_KEY", "")
+    """Require a bearer token when LLM_LAN_API_KEY is configured."""
+    expected = api_key()
     if expected and request.url.path != "/health":
         scheme, _, supplied = request.headers.get("authorization", "").partition(" ")
-        if scheme.lower() != "bearer" or not secrets.compare_digest(supplied, expected):
+        if scheme.lower() != "bearer" or not secrets.compare_digest(supplied.encode(), expected.encode()):
             return _api_error(
                 "Invalid or missing API key.",
                 401,

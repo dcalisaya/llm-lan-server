@@ -162,20 +162,122 @@ Usa `http://127.0.0.1:8082/v1` en clientes locales. El proxy expone un ID establ
 
 ## Acceso LAN
 
-El proxy y Lab escuchan en loopback de forma predeterminada. Para abrir el proxy en la red local, configura `API_HOST=0.0.0.0` y una clave larga en `LIVETOKENS_API_KEY` dentro de `.env`, y luego ejecuta `make api-bg`. El script rechaza un host no loopback sin clave. Comparte con clientes autorizados la URL `http://<ip-local>:8082/v1` y usa un perfil compatible con OpenAI, por ejemplo:
+El proxy y Lab escuchan en loopback de forma predeterminada. Para abrir el proxy en la red local, configura `API_HOST` con la IP de la interfaz LAN y una clave larga en `LLM_LAN_API_KEY` dentro de `.env`, y luego ejecuta `make api-bg`. El script rechaza un host no loopback sin clave. Comparte con clientes autorizados la URL `http://<ip-local>:8082/v1` y usa un perfil compatible con OpenAI, por ejemplo:
 
 ```json
 {
   "baseURL": "http://<ip-local>:8082/v1",
-  "apiKey": "<LIVETOKENS_API_KEY>",
-  "models": [{ "id": "local-model", "name": "LLM LAN Server local" }]
+  "apiKey": "<LLM_LAN_API_KEY>",
+  "models": [{ "id": "llm-lan-gpu", "name": "LLM LAN Server local" }]
 }
 ```
 
-El ID público del modelo se elige automáticamente: con `API_MODEL_ID` vacío y `API_HOST` una IPv4 privada no loopback, el proxy anuncia `liveapi_<último-octeto>` (p. ej. `liveapi_18` para `192.168.1.18`), estable aunque cambies de modelo; en loopback o en `0.0.0.0` es `liveapi_local`. Fija `API_MODEL_ID` para forzar otro ID. Fijar `API_HOST` a la IP concreta (en vez de `0.0.0.0`) da el ID `liveapi_<octeto>` pero ata el bind a esa IP (cambia con DHCP; renueva `.env` si eso ocurre).
+Para usar el ejemplo, fija `API_MODEL_ID=llm-lan-gpu` en el servidor.
+Elige un ID distinto por equipo. Sin valor explícito, el proxy anuncia
+`llm-lan-<último-octeto>` en una IPv4 privada y `llm-lan-local` en loopback.
+Si tu cliente depende de un ID anterior como `liveapi_local`, consérvalo en
+`API_MODEL_ID` antes de reiniciar.
+
+Para migrar la clave, cambia solo el nombre de la variable en `.env` y conserva
+el valor. `LLM_LAN_API_KEY` tiene prioridad. Si está vacía o ausente, se usa
+`LIVETOKENS_API_KEY`. El cliente sigue enviando el mismo token Bearer.
+
+Antes de detener un servicio por SSH, comprueba el equipo con `hostname` y
+la sesión con `bin/llm-lan status`. Usa `bin/llm-lan stop` para la sesión
+supervisada. Evita órdenes de parada por puerto. Los scripts clásicos
+requieren que el PID registrado coincida con el único proceso que escucha
+en ese puerto. Si falta el registro o el motor delegó el puerto a otro
+proceso, la parada se rechaza.
 
 No publiques la clave ni la guardes en archivos versionados (`.env` está ignorado por Git; los backups del asistente y el diario del piloto tampoco deben contenderte). El Lab permanece en `127.0.0.1:8090`.
 
 ## Detener y revisar
 
 Usa `make logs` para los registros locales y `make down` para detener los servicios. Modelos, logs y secretos permanecen fuera del control de versiones. El registro local `config/models.yaml` está ignorado por Git; el asistente crea backups `config/models.yaml.bak-*` antes de modificarlo (también ignorados).
+
+### Probar otra versión CUDA sin cambiar el registro
+
+En Ubuntu x86_64 con NVIDIA, consulta las versiones con `make engine-check MODEL_NAME=mi-modelo`. Sustituye `mi-modelo` por la clave local. Para preparar la compilación de v1.3.0 junto a la anterior:
+
+```bash
+bash scripts/prepare-cuda.sh b13865
+```
+
+El comando admite b13368 y b13865. Comprueba los SHA-256 al descargar y verifica la versión y la presencia de CUDA incluso al reutilizar un directorio. Elige puertos libres y comprueba que hay VRAM suficiente. Para probar en primer plano, usa una terminal por proceso:
+
+```bash
+LLAMA_CPP_PATH="$PWD/.engines/b13865-cuda12.8/llama-server" LLAMA_HOST=127.0.0.1 LLAMA_PORT=18080 API_PORT=18082 bash scripts/start-server.sh mi-modelo
+```
+
+```bash
+LLAMA_HOST=127.0.0.1 LLAMA_PORT=18080 API_HOST=127.0.0.1 API_PORT=18082 bash scripts/run-api.sh
+```
+
+Consulta el ID público en `http://127.0.0.1:18082/v1/models` y prueba desde el proxy una tarea con respuesta conocida en JSON y SSE. Usa la autenticación configurada. Compara el primer pedido y las repeticiones por separado. Detén ambos procesos con Ctrl+C. Para volver al motor configurado, repite los comandos sin la asignación temporal de LLAMA_CPP_PATH y verifica la ruta de inicio y las respuestas. Este procedimiento requiere reiniciar los procesos de prueba.
+
+### Consola por SSH
+
+Abre `make console`. La opción 1 muestra modelos disponibles y elige un contexto compatible. La 8 permite elegir motor y perfil manualmente. En la 7 puedes consultar GitHub y, en Linux x86_64 con NVIDIA, preparar o probar una compilación CUDA. La prueba arranca servicios en segundo plano y dura hasta detenerlos con la opción 2, incluso si sales del menú. Vuelve a la 1 para iniciar con el motor configurado. La opción 9 comparte el recomendador Rust del Lab y muestra un diagnóstico limitado cuando falta el ejecutable.
+
+#### Panel Ratatui
+
+En una terminal interactiva de al menos 38 columnas y 15 filas, usa las flechas, j/k o los números para seleccionar y Enter para abrir. A partir de 73 columnas se muestra también el inventario. Pulsa r para actualizar y q para salir sin apagar los servicios. Detener requiere confirmar con s. El panel se actualiza al volver de cada acción. No consulta versiones externas al abrir.
+
+En Ratatui, la opción 5 lee los archivos del registro y la 9 muestra el diagnóstico y las recomendaciones desde Rust. Las opciones 1 a 3 usan el supervisor Rust. Las acciones avanzadas siguen usando el controlador Python.
+
+Desde la raíz del proyecto puedes ejecutar lo siguiente.
+
+```bash
+bin/llm-lan models
+bin/llm-lan engines --json
+bin/llm-lan start NOMBRE_DEL_MODELO
+bin/llm-lan status --json
+bin/llm-lan restart
+bin/llm-lan stop
+```
+
+Sustituye `NOMBRE_DEL_MODELO` por un nombre disponible de llama.cpp. Puedes omitirlo si solo hay uno. El supervisor escucha en loopback y controla únicamente sus propios procesos en este directorio. Si un puerto está ocupado, el inicio falla sin detener el servicio existente. Puedes elegir otros puertos con `LLAMA_PORT=18080 API_PORT=18082 bin/llm-lan start NOMBRE_DEL_MODELO`. Conecta el cliente al proxy indicado por `status`. El reinicio conserva modelo y puertos e interrumpe las solicitudes activas.
+
+En `status --json` (versión 1), `managed` contiene modelo y puertos o vale `null` sin sesión administrada. `services` muestra la salud observada. `engines --json` (versión 1) enumera las versiones CUDA locales en `cuda`. La conexión del motor por sí sola no acredita `SERVICE_READY`. Verifica también una inferencia por el proxy.
+
+Durante la acción recuperas el terminal de texto y al finalizar pulsas Enter para volver. El proceso de compilación y el de operación son independientes. `make console-build` genera un único ejecutable para el sistema actual en `bin/llm-lan` y descarta los archivos intermedios. Para desarrollo incremental puedes usar Cargo directamente. Vuelve a ejecutar `make console-build` para actualizar el ejecutable instalado después de cambiar las fuentes Rust. `make console` no instala herramientas. Conserva el entorno Python y los scripts del proyecto.
+
+Ratatui lee el estado desde Rust. Puedes consultarlo en el campo `services` de `bin/llm-lan doctor --json` (v1). Los campos `endpoint`, `proxy`, `backend`, `model` (opcionalmente nulo), `models` y `engines` describen la dirección configurada, la salud local y el inventario. Solo se consulta la salud en loopback. Una respuesta de salud no certifica inferencia. La lista CUDA indica archivos presentes y se verifica al probar la versión.
+
+#### Diagnóstico nativo sin iniciar servicios
+
+Desde la raíz del proyecto, ejecuta `bin/llm-lan doctor`. El comando lee la RAM disponible de Linux o estima la de macOS a partir de páginas libres e inactivas. En Linux consulta NVIDIA si está disponible. Solo consulta la salud del proxy en loopback. Si aparece «proxy responde» y «motor sin conexión», el proxy está disponible y su backend no responde.
+
+Usa `bin/llm-lan models` para revisar el registro local. El tamaño corresponde al archivo de pesos principal. La comprobación de archivos auxiliares no comprueba compatibilidad ni carga el modelo. Para revisar una carpeta de pesos sin registrar, usa el inventario de `scripts/install.sh --check`.
+
+Con `--json`, ambos comandos devuelven `schema_version` 1. El diagnóstico incluye `hardware`, `os_version`, `cpu`, `available_gib`, `nvidia` (salida de la herramienta del fabricante o nulo) y `services`. Las mediciones desconocidas son nulas. El inventario devuelve `models`, una lista con `name`, `runtime`, `bytes` y `missing` (campos cuyos archivos faltan, están vacíos o no se pueden leer).
+
+## Proxy OpenAI en Rust
+
+Desde la raíz del proyecto, `bin/llm-lan start NOMBRE_DEL_MODELO` inicia el
+motor y el proxy juntos en loopback. Usa `bin/llm-lan stop` para detenerlos.
+Si el motor ya está activo, ejecuta solo `bin/llm-lan proxy` en primer plano
+y termina con Ctrl+C. No arranques dos proxies en el mismo puerto.
+
+El proxy lee `config/server.yaml`, el registro local si existe y `.env` al
+inicio. Las variables de entorno tienen prioridad. Reinicia después de editar
+la configuración. El destino predeterminado es `127.0.0.1:8080`. Usa
+`LLAMA_HOST` y `LLAMA_PORT` para cambiarlo. Para el proxy usa `API_HOST` y
+`API_PORT` (por defecto `127.0.0.1:8082`). Indica una IP o `localhost`.
+Para LAN elige explícitamente la IP de la interfaz y configura
+`LLM_LAN_API_KEY`. Con clave, todas las rutas salvo `/health` requieren
+`Authorization: Bearer <clave>`.
+
+Conecta el cliente a `http://127.0.0.1:8082/v1` y consulta `GET /v1/models`
+para obtener el identificador público (`llm-lan-local` en loopback, salvo
+que definas `API_MODEL_ID`). `GET /runtime` informa del motor cargado.
+`POST /v1/chat/completions` y `POST /v1/completions` aceptan solicitudes JSON
+de hasta 64 MiB y transmiten SSE con `stream: true`.
+
+`make api` y `make api-bg` usan el ejecutable instalado. Si falta, usan
+Python. Para forzar la versión anterior usa `LLM_LAN_PROXY=python make api`.
+Para desarrollo con recarga automática usa `bash scripts/run-api.sh --reload`.
+Detén el proxy de `make api-bg` con `make stop-api`.
+
+Para repetir las pruebas HTTP sin cargar modelos, ejecuta `make console-build`
+y luego `LLM_LAN_BIN=bin/llm-lan .venv/bin/pytest -q tests/test_native_proxy.py`.

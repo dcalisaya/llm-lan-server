@@ -27,6 +27,26 @@ sin afiliación, patrocinio ni aval. Su uso como fuente opcional de metadatos
 y métodos está en evaluación; no son dependencias del producto. Consulta la
 [propuesta de interoperabilidad](docs/adr/002-external-catalog-interoperability.md).
 
+## Consola por SSH
+
+Una vez preparado el entorno local, ejecuta `make console`. Si ya hay un binario
+Ratatui y la terminal es interactiva, se abre el panel Rust. Para compilarlo
+desde las fuentes junto con el recomendador, usa `make console-build` con Cargo
+y Rust recientes (probado con Rust 1.95 en Linux). Esta compilación puede
+descargar dependencias. Desde la raíz del proyecto, `bin/llm-lan` abre la consola y
+`bin/llm-lan recommend --json` calcula recomendaciones sin Python ni Cargo.
+Consulta el equipo y el registro sin iniciar servicios con `bin/llm-lan doctor` y
+`bin/llm-lan models`. Ambos aceptan `--json`. Rust supervisa el motor llama.cpp y el proxy local mediante
+`bin/llm-lan start <modelo>`, `status`, `restart` y `stop`. El proxy OpenAI está integrado en
+el ejecutable. Con un motor ya activo, `bin/llm-lan proxy` funciona sin Python.
+El lanzador de llama.cpp aún requiere Bash y Python. Para usar siempre el menú de texto, ejecuta
+`make console-classic`. Consulta la [guía de operación](docs/operations.md#consola-por-ssh).
+
+Para uso en LAN, configura una IP explícita en `API_HOST` y una clave en
+`LLM_LAN_API_KEY` en el archivo local `.env`. El alias anterior
+`LIVETOKENS_API_KEY` sigue funcionando. Consulta la [guía del proxy](docs/operations.md#proxy-openai-en-rust)
+antes de cambiar el identificador público de un cliente existente.
+
 ## Inicio rápido
 
 Requisitos: Git, Make, Python 3.10 o posterior y Rust/Cargo 1.70 o posterior

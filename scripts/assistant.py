@@ -2,7 +2,7 @@
 """Guided onboarding assistant for LLM LAN Server (ADR-001 D4).
 
 Connects hardware detection -> recommended profile -> model registry -> file
-availability -> first loopback start, without changing the proxy. The flow is
+availability -> first loopback start -> loopback proxy verification. The flow is
 idempotent: re-running never duplicates registry entries or re-downloads
 files that are already present.
 
@@ -44,7 +44,8 @@ sys.path.insert(0, str(PROJECT_DIR))
 import yaml
 
 from src.lab.hardware import detect_hardware
-from src.server.config import get_server_config
+from src.server.config import api_key, get_server_config
+from dotenv import dotenv_values
 from src.server.engine import resolve_engine as _resolve_engine
 from src.server.files import usable_file
 
@@ -396,15 +397,170 @@ def default_starter(model_name, project_dir=PROJECT_DIR):
         return 127
 
 
-def default_prober(url, timeout=5):
+def default_prober(url, timeout=5, headers=None):
     """GET a URL; return (status_code, json_payload_or_None)."""
     try:
-        with urlopen(Request(url), timeout=timeout) as response:
+        with urlopen(Request(url, headers=headers or {}), timeout=timeout) as response:
             return response.status, json.loads(response.read())
     except HTTPError as exc:
         return exc.code, None
     except (OSError, URLError, ValueError):
         return None, None
+
+
+def _is_loopback_host(host):
+    import ipaddress
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _read_api_key(project_dir=PROJECT_DIR):
+    """Read the configured credential without logging it."""
+    return api_key(dotenv_values(Path(project_dir) / ".env", interpolate=False))
+
+
+def default_proxy_starter(api_host, api_port, project_dir=PROJECT_DIR):
+    """Start the proxy in the background (loopback only); return exit code.
+
+    The explicit API_HOST/API_PORT env vars win over .env inside
+    start-api.sh, so a LAN entry in .env can never be exposed implicitly.
+    """
+    script = Path(project_dir) / "scripts" / "start-api.sh"
+    if not script.is_file():
+        return 127
+    env = {**os.environ, "API_HOST": api_host, "API_PORT": str(api_port)}
+    try:
+        return subprocess.run(
+            ["bash", str(script)], env=env, capture_output=True, text=True, timeout=120
+        ).returncode
+    except (OSError, subprocess.SubprocessError):
+        return 127
+
+
+def start_and_check_proxy(
+    starter=default_proxy_starter,
+    prober=default_prober,
+    timeout=30,
+    poll_interval=1.0,
+    project_dir=PROJECT_DIR,
+    api_config=None,
+    read_api_key=None,
+):
+    """Start (if needed) and verify the loopback proxy via its own endpoints.
+
+    Only loopback hosts are started automatically; a non-loopback API_HOST
+    in .env is reported as skipped, never exposed implicitly. The catalog
+    is verified through the proxy (with the configured key, when any), so
+    SERVICE_READY requires proxy health, not just a healthy backend.
+    """
+    try:
+        cfg = api_config or get_api_config()
+    except Exception:  # noqa: BLE001 - defaults are safe loopback values
+        cfg = {"host": "127.0.0.1", "port": 8082}
+    host, port = cfg.get("host", "127.0.0.1"), cfg.get("port", 8082)
+    base = f"http://{host}:{port}"
+    if not _is_loopback_host(host):
+        return stage(
+            "skipped",
+            f"El proxy está configurado para {host} (no loopback); el asistente "
+            "no lo expone implícitamente reutilizando .env.",
+            "Confirma el acceso LAN explícitamente y arranca el proxy con "
+            "`make api-bg` (requiere LLM_LAN_API_KEY).",
+        )
+    if prober(f"{base}/health")[0] in (200, 401):
+        started_note = "Proxy ya activo."
+    else:
+        if starter(host, port) != 0:
+            return stage(
+                "error",
+                "El arranque del proxy falló.",
+                "Revisa `make logs`; no se anuncia servicio listo sin proxy.",
+            )
+        started_note = f"Proxy iniciado en {base}."
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if prober(f"{base}/health")[0] in (200, 401):
+                break
+            time.sleep(poll_interval)
+        else:
+            return stage(
+                "error",
+                "El proxy no respondió /health dentro del tiempo esperado.",
+                "Revisa `make logs`; no se anuncia servicio listo sin proxy.",
+            )
+    key = (read_api_key or _read_api_key)(project_dir)
+    headers = {"Authorization": f"Bearer {key}"} if key else None
+    status, payload = prober(f"{base}/v1/models", headers=headers)
+    if status == 401:
+        return stage(
+            "error",
+            "El proxy respondió HTTP 401 al verificar /v1/models; la clave "
+            "configurada no coincide con la del servidor.",
+            "Ajusta LLM_LAN_API_KEY en .env y reintenta; no se sustituye "
+            "por valores de configuración.",
+        )
+    ids = []
+    if isinstance(payload, dict) and isinstance(payload.get("data"), list):
+        ids = [item.get("id") for item in payload["data"] if isinstance(item, dict)]
+    if status != 200 or not ids:
+        return stage(
+            "error",
+            f"El catálogo del proxy /v1/models no respondió con modelos (status={status}).",
+            "Revisa `make logs`; no se anuncia servicio listo sin catálogo del proxy.",
+        )
+    result = stage("ok", f"{started_note} Catálogo del proxy verificado en {base}/v1.")
+    result["api_base"] = base
+    return result
+
+
+def offer_working_model(assume_yes=False, runner=None, stdin_isatty=None):
+    """Offer the guided console menu to pick a working model (first run).
+
+    Only interactive TTY runs ask; --yes and non-TTY keep the setup model
+    (ADR-004 D3: --yes never changes the active model). Cancelling the
+    console menu is a legitimate choice, not an error.
+    """
+    if assume_yes or (stdin_isatty is None and not sys.stdin.isatty()) or (stdin_isatty is False):
+        return stage(
+            "skipped",
+            "Modelo de trabajo sin cambios (modo --yes o sin terminal interactiva).",
+            "Elige tu modelo de trabajo cuando quieras con `make console`.",
+        )
+    if not _confirm(
+        "¿Quieres elegir ahora tu modelo de trabajo? (Gemma 3 1B quedará "
+        "solo como modelo de onboarding)", assume_yes,
+    ):
+        return stage(
+            "skipped",
+            "Mantienes el modelo de onboarding. Puedes cambiarlo cuando quieras.",
+            "Elige tu modelo de trabajo con `make console`.",
+        )
+    console = PROJECT_DIR / "scripts" / "console.py"
+    runner = runner or (lambda argv, cwd: subprocess.run(
+        argv, cwd=cwd, check=False).returncode)
+    code = runner([sys.executable, str(console), "start"], cwd=str(PROJECT_DIR))
+    if code != 0:
+        return stage(
+            "skipped",
+            "Selección de modelo cancelada o sin cambios; el servicio sigue "
+            "con el modelo anterior.",
+            "Elige tu modelo de trabajo con `make console`.",
+        )
+    return stage("ok", "Modelo de trabajo elegido con el menú guiado de la consola.")
+
+
+def print_client_card(api_base, model_id):
+    """Plain-language client card: where to point apps, without secrets."""
+    print("\nTu servicio está listo")
+    print("======================")
+    print(f"  Endpoint:  {api_base}/v1")
+    print(f"  Modelo:    {model_id}")
+    print("  Clave:     LLM_LAN_API_KEY en .env (no la compartas).")
+    print("  Verificar: make smoke")
 
 
 def start_and_check_backend(
@@ -469,7 +625,7 @@ def start_and_check_backend(
     proxy_note = ""
     proxy_status, _ = prober(f"http://127.0.0.1:{api_port}/health")
     if proxy_status == 401:
-        proxy_note = " El proxy respondió HTTP 401; ajusta LIVETOKENS_API_KEY (no se sustituye por valores de configuración)."
+        proxy_note = " El proxy respondió HTTP 401; ajusta LLM_LAN_API_KEY (no se sustituye por valores de configuración)."
     elif proxy_status == 200:
         proxy_note = f" Cliente: http://127.0.0.1:{api_port}/v1 (proxy ya activo)."
     else:
@@ -600,6 +756,17 @@ def run_assistant(check_only=False, assume_yes=False, vision=False, quiet=False)
             return results, 2
         if vision:
             print("\nPara verificar imágenes del modelo visual: python scripts/smoke.py --vision")
+        # First-run completion: verify the proxy itself (not only the
+        # backend), then offer the guided menu to pick a working model.
+        # A proxy error means no SERVICE_READY, so the run fails honestly.
+        proxy = start_and_check_proxy()
+        report("Proxy", proxy)
+        if proxy.get("status") == "error":
+            render_summary(results)
+            return results, 2
+        report("Modelo de trabajo", offer_working_model(assume_yes=assume_yes))
+        if proxy.get("status") == "ok":
+            print_client_card(proxy["api_base"], (entry or {}).get("alias", entry_name))
     else:
         report(
             "Arranque y verificación",

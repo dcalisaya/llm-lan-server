@@ -308,7 +308,7 @@ def test_api_host_guard_rejects_public_bind_without_key():
         text=True,
     )
     assert result.returncode != 0
-    assert "LIVETOKENS_API_KEY is required" in result.stderr
+    assert "LLM_LAN_API_KEY is required" in result.stderr
 
 
 def test_download_model_optional_destination_name(tmp_path):

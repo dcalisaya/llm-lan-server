@@ -3,9 +3,9 @@
 
 from __future__ import annotations
 
-import ipaddress
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -19,6 +19,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.server.files import usable_file
+from src.server.config import api_key as resolve_api_key, public_model_id
+from src.server.engine import resolve_engine
 
 CONFIG = ROOT / "config"
 LOGS = ROOT / "logs"
@@ -29,26 +31,6 @@ CONSOLE_VERSION = VERSION_FILE.read_text().strip() if VERSION_FILE.exists() else
 def load_yaml(name: str) -> dict:
     with (CONFIG / name).open() as handle:
         return yaml.safe_load(handle) or {}
-
-
-def public_model_id(api_host: str, override: str = "") -> str | None:
-    """Resolve the same stable public id as the API proxy."""
-    if override.strip():
-        return override.strip()
-    try:
-        address = ipaddress.ip_address(api_host.strip())
-    except ValueError:
-        return None
-    if (
-        isinstance(address, ipaddress.IPv4Address)
-        and address.is_private
-        and not address.is_loopback
-        and not address.is_link_local
-        and not address.is_unspecified
-        and not address.is_multicast
-    ):
-        return f"liveapi_{str(address).rsplit('.', 1)[1]}"
-    return None
 
 
 def configured_models(runtime: str = "llama.cpp") -> list[tuple[str, dict, bool]]:
@@ -177,7 +159,7 @@ def print_status() -> None:
     api_up, api_pid = pid_running("api")
     backend_health, backend_catalog = probe_backend(backend_host, backend_port)
     health = http_json(f"http://{api_host}:{api_port}/health")
-    api_key = os.getenv("LIVETOKENS_API_KEY") or env.get("LIVETOKENS_API_KEY", "")
+    api_key = resolve_api_key(env)
     runtime = http_json(f"http://{api_host}:{api_port}/runtime", api_key=api_key or None)
     server_up = server_up or backend_health is not None
     api_up = api_up or health is not None
@@ -334,15 +316,10 @@ def choose_guided_model() -> tuple[str, str] | None:
         return None
 
     entries = []
-    env = read_env_file(ROOT / ".env")
     for runtime in configured_runtimes():
         for name, cfg, available in configured_models(runtime):
             if runtime == "llama.cpp" and available:
-                binary = cfg.get("llama_cpp_path") or env.get("LLAMA_CPP_PATH") or os.getenv(
-                    "LLAMA_CPP_PATH", "llama.cpp/build/bin/llama-server"
-                )
-                path = ROOT / binary
-                available = path.is_file() and os.access(path, os.X_OK)
+                available = bool(model_engine(name, cfg)["path"])
             if runtime == "mirai" and available:
                 available = usable_file(ROOT / cfg["mirai_model"] / "encoding.json")
             if available:
@@ -350,7 +327,7 @@ def choose_guided_model() -> tuple[str, str] | None:
 
     if not entries:
         print("No hay modelos listos. Revisa el motor y los archivos del modelo "
-              "con make models. Para compilar llama.cpp, ejecuta make setup. "
+              "con make models. Para compilar llama.cpp, ejecuta bash scripts/setup.sh --build. "
               "mirai requiere encoding.json en el directorio local del modelo.")
         return None
 
@@ -404,8 +381,11 @@ def choose_context_profile(
         compatible = [
             name for name, size in profiles.items() if int(size) <= int(model_ctx)
         ]
-        if compatible and int(profiles.get(default, 0)) > int(model_ctx):
-            default = compatible[-1]
+        if not compatible:
+            print(f"No hay perfiles de hasta {model_ctx} tokens. Revisa config/server.yaml.")
+            return None
+        if default not in compatible:
+            default = max(compatible, key=lambda key: int(profiles[key]))
     if guided:
         return str(default)
     print("\nContext window (separate from reasoning)")
@@ -468,6 +448,7 @@ def configured_backend_address(state: dict[str, str] | None = None) -> tuple[str
 def run_make(
     *targets: str,
     model: str | None = None,
+    engine_path: Path | None = None,
     context_profile: str | None = None,
     splash_model: str | None = None,
     splash_served_model_names: str | None = None,
@@ -515,6 +496,8 @@ def run_make(
     child_env = os.environ.copy()
     for key, value in read_env_file(ROOT / ".env").items():
         child_env.setdefault(key, value)
+    if engine_path:
+        child_env["LLAMA_CPP_PATH"] = str(engine_path)
     return subprocess.run(command, cwd=ROOT, env=child_env, check=False).returncode
 
 
@@ -578,8 +561,10 @@ def verify_context_profile(profile_name: str) -> bool:
     return True
 
 
-def start_services(*, guided: bool = False) -> int:
-    if guided:
+def start_services(*, guided: bool = False, trial: tuple[str, Path] | None = None) -> int:
+    if trial:
+        runtime, model = "llama.cpp", trial[0]
+    elif guided:
         selection = choose_guided_model()
         if selection is None:
             return 1
@@ -626,6 +611,9 @@ def start_services(*, guided: bool = False) -> int:
     api_host, api_port = public_api_address()
     api_up = api_up or http_json(f"http://{api_host}:{api_port}/health") is not None
     if server_up or api_up:
+        if trial:
+            print("Hay servicios activos. La prueba requiere detenerlos primero desde el menú.")
+            return 1
         question = (
             "Ya hay servicios activos. ¿Detenerlos para cambiar de modelo? [s/N]: "
             if guided else "Services are running. Stop them before switching model? [y/N]: "
@@ -667,7 +655,8 @@ def start_services(*, guided: bool = False) -> int:
         if started == 0:
             started = run_make("api-bg")
     else:
-        started = run_make("up", model=model, context_profile=context_profile)
+        started = run_make("up", model=model, context_profile=context_profile,
+                           engine_path=trial[1] if trial else None)
     if started == 0:
         if runtime == "splash":
             timeout = 1800
@@ -713,12 +702,13 @@ def show_logs() -> None:
             print("No log file yet.")
 
 
-def stop_services() -> None:
+def stop_services() -> int:
     """Stop both services and surface any listener that could not be closed."""
     code = run_make("down")
     if code != 0:
         print("Service shutdown reported an error; check the ports and logs.")
     print_status()
+    return code
 
 
 def start_proxy() -> int:
@@ -743,40 +733,161 @@ def start_proxy() -> int:
     return 0 if backend == "up" else 1
 
 
-def main() -> int:
-    if len(sys.argv) > 1 and sys.argv[1] == "start":
-        return start_services(guided=True)
-    if len(sys.argv) > 1 and sys.argv[1] == "status":
-        print_status()
-        return 0
-    if len(sys.argv) > 1 and sys.argv[1] == "proxy":
-        return start_proxy()
+CUDA_RELEASES = {"b13368": "v1.2.0", "b13865": "v1.3.0"}
+
+
+def model_engine(name, cfg):
+    return resolve_engine(project_dir=ROOT, models={name: cfg}, active_model=name,
+                          env={**read_env_file(ROOT / ".env"), **os.environ})
+
+
+def engine_menu():
+    entries = [(name, cfg) for name, cfg, ready in configured_models() if ready]
+    if len(entries) > 1:
+        for index, (name, _) in enumerate(entries, 1):
+            print(f"{index}. {name}")
+        choice = input("Modelo para consultar el motor [0 vuelve]: ").strip()
+        if choice not in map(str, range(1, len(entries) + 1)):
+            return
+        entries = [entries[int(choice) - 1]]
+    name, cfg = entries[0] if entries else (None, {})
+    cuda = platform.system() == "Linux" and platform.machine() == "x86_64" and shutil.which("nvidia-smi")
     while True:
-        print(f"\nLLM LAN Server Console v{CONSOLE_VERSION}")
-        print("1. Start services / select runtime and model")
-        print("2. Stop services")
-        print("3. Status and client configuration")
-        print("4. View logs")
-        print("5. List models")
-        print("6. Start or check local API proxy")
-        print("0. Exit")
-        choice = input("Option: ").strip()
-        if choice == "1":
-            start_services()
-        elif choice == "2":
-            stop_services()
-        elif choice == "3":
-            print_status()
-        elif choice == "4":
-            show_logs()
-        elif choice == "5":
-            list_models()
-        elif choice == "6":
-            start_proxy()
-        elif choice == "0":
+        print(f"\nllama.cpp · {name or 'Sin modelos locales'}")
+        configured = model_engine(name, cfg)["path"] if name else None
+        if name:
+            print(f"Próximo inicio normal · {configured or 'sin motor'}")
+        print("1. Consultar versiones en GitHub")
+        if cuda:
+            for index, (build, version) in enumerate(CUDA_RELEASES.items(), 2):
+                binary = ROOT / ".engines" / f"{build}-cuda12.8" / "llama-server"
+                status = "instalada" if binary.is_file() else "descargar · 800 MiB"
+                if configured and Path(configured).resolve() == binary.resolve():
+                    status = "configurada"
+                print(f"{index}. {version} ({build}) · {status}")
+        action = input("Elige una opción [0 vuelve]: ").strip()
+        if action in ("", "0"):
+            return
+        if action == "1":
+            env = dict(os.environ, MODEL_NAME=name or "")
+            subprocess.run([sys.executable, "-m", "src.server.engine_updates"], cwd=ROOT, env=env)
+            continue
+        builds = dict(enumerate(CUDA_RELEASES, 2))
+        if not cuda or action not in map(str, builds):
+            print("Selección no válida.")
+            continue
+        build = builds[int(action)]
+        binary = ROOT / ".engines" / f"{build}-cuda12.8" / "llama-server"
+        if not binary.exists() and input("¿Descargar y verificar el motor CUDA? [s/N] ").strip().lower() != "s":
+            continue
+        if subprocess.run(["bash", "scripts/prepare-cuda.sh", build], cwd=ROOT).returncode:
+            print("No se pudo verificar el motor. Se conserva la configuración.")
+            continue
+        if name:
+            print("El registro se conserva. Para volver, detén los servicios e inicia normalmente.")
+            if input(f"¿Iniciar {name} con {build} esta vez? [s/N] ").strip().lower() == "s":
+                start_services(guided=True, trial=(name, binary))
+                return
+
+
+def show_recommendations():
+    from src.lab.recommendations import recommendations
+    from src.lab.hardware import detect_hardware
+
+    result = recommendations(ROOT)
+    if result is None:
+        hw = detect_hardware(ROOT)
+        print(f"Diagnóstico limitado · {hw['system']} {hw['architecture']}")
+        for gpu in hw["gpus"]:
+            print(gpu["name"])
+        print("Falta el recomendador Rust. Si tienes Cargo, ejecuta make recommend.")
+        return
+    if result.get("error") or result.get("schema_version") != 1:
+        print("No se pudo leer la recomendación. Revisa la versión del recomendador.")
+        return
+    profile = result["profile"]
+    print(f"{profile['label']} · reserva del sistema {profile['system_reserve_gib']} GiB")
+    print("Estimaciones del catálogo con pesos, motor y caché KV. No verifican los archivos locales.")
+    for item in result["recommendations"]:
+        print(f"  {item['model_key']} · {item['runtime']} · {item['context_tokens']} tokens"
+              f" · {item['estimated_total_gib']:.2f} GiB")
+    if not result["recommendations"]:
+        print("Ningún candidato del catálogo cabe en el presupuesto estimado.")
+
+
+def console_snapshot():
+    """Local, secret-free view for the terminal UI. Never query release servers."""
+    host, port = public_api_address()
+    state = read_env_file(LOGS / "server.env")
+    health = None
+    if host in ("127.0.0.1", "localhost", "::1"):
+        host = "[::1]" if host == "::1" else host
+        health = http_json(f"http://{host}:{port}/health", timeout=0.6)
+    models = []
+    if (CONFIG / "models.yaml").is_file():
+        for runtime in configured_runtimes():
+            for name, cfg, available in configured_models(runtime):
+                if available:
+                    models.append(f"{name} · {runtime}")
+    return {
+        "schema_version": 1,
+        "endpoint": f"http://{host}:{port}/v1",
+        "proxy": "responde" if health else "sin verificar",
+        "backend": {"up": "conectado", "down": "sin conexión"}.get(
+            (health or {}).get("backend"), "sin verificar"),
+        "model": state.get("MODEL_NAME") if pid_running("server")[0] else None,
+        "models": models,
+        "engines": [f"{version} ({build})" for build, version in CUDA_RELEASES.items()
+                    if (ROOT / ".engines" / f"{build}-cuda12.8/llama-server").is_file()],
+    }
+
+
+def main() -> int:
+    actions = {
+        "start": lambda: start_services(guided=True), "stop": stop_services,
+        "status": print_status, "logs": show_logs, "models": list_models,
+        "proxy": start_proxy, "engines": engine_menu, "advanced": start_services,
+        "recommend": show_recommendations,
+    }
+    if len(sys.argv) > 1:
+        if sys.argv[1] == "snapshot":
+            print(json.dumps(console_snapshot()))
             return 0
-        else:
-            print("Invalid option.")
+        if sys.argv[1] not in actions:
+            return 2
+        try:
+            return actions[sys.argv[1]]() or 0
+        except (EOFError, KeyboardInterrupt):
+            return 130
+        except (OSError, yaml.YAMLError) as exc:
+            print(f"Revisa la configuración local ({type(exc).__name__}).")
+            return 1
+    while True:
+        try:
+            print(f"\nLLM LAN Server · {CONSOLE_VERSION}")
+            running = [label for key, label in (("server", "motor"), ("api", "proxy")) if pid_running(key)[0]]
+            print("Procesos locales · " + (", ".join(running) or "ninguno registrado"))
+            print("1. Iniciar con un modelo disponible")
+            print("2. Detener servicios")
+            print("3. Estado y conexión de clientes")
+            print("4. Ver registros")
+            print("5. Modelos")
+            print("6. Iniciar o comprobar el proxy")
+            print("7. Motores y actualizaciones · llama.cpp")
+            print("8. Inicio avanzado · motor y contexto")
+            print("9. Recomendaciones según el hardware")
+            print("0. Salir sin detener servicios")
+            choice = input("Opción: ").strip()
+            if choice == "0":
+                return 0
+            if choice in map(str, range(1, len(actions) + 1)):
+                list(actions.values())[int(choice) - 1]()
+            else:
+                print("Selección no válida.")
+        except EOFError:
+            return 0
+        except (OSError, yaml.YAMLError) as exc:
+            print(f"Revisa la instalación y la configuración local ({type(exc).__name__}).")
 
 
 if __name__ == "__main__":

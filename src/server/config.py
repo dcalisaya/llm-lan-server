@@ -54,31 +54,33 @@ def get_api_config() -> dict[str, Any]:
     }
 
 
-def get_public_model_id() -> str:
-    """Return the stable model id advertised by the public API.
+def api_key(values=None) -> str:
+    """Resolve the canonical key first, keeping old installations functional."""
+    for name in ("LLM_LAN_API_KEY", "LIVETOKENS_API_KEY"):
+        value = os.getenv(name) or (values or {}).get(name)
+        if value:
+            return value
+    return ""
 
-    Deployments can set API_MODEL_ID explicitly. Otherwise, LAN IPv4 hosts use
-    ``liveapi_<last-octet>`` so clients keep a host-specific id across model
-    swaps. Loopback and non-IPv4 hosts use ``liveapi_local`` unless overridden.
-    """
-    configured = os.getenv("API_MODEL_ID", "").strip()
-    if configured:
-        return configured
-    host = os.getenv("API_HOST", "127.0.0.1").strip()
+
+def get_public_model_id() -> str:
+    return public_model_id(os.getenv("API_HOST", "127.0.0.1"), os.getenv("API_MODEL_ID", ""))
+
+
+def public_model_id(host: str, override: str = "") -> str:
+    """Keep the public ID independent of the loaded weights."""
+    if override.strip():
+        return override.strip()
     try:
-        address = ipaddress.ip_address(host)
+        address = ipaddress.ip_address(host.strip())
     except ValueError:
-        return "liveapi_local"
-    if (
-        isinstance(address, ipaddress.IPv4Address)
-        and address.is_private
-        and not address.is_loopback
-        and not address.is_link_local
-        and not address.is_unspecified
-        and not address.is_multicast
+        return "llm-lan-local"
+    if isinstance(address, ipaddress.IPv4Address) and any(
+        address in ipaddress.ip_network(network)
+        for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
     ):
-        return f"liveapi_{str(address).rsplit('.', 1)[1]}"
-    return "liveapi_local"
+        return f"llm-lan-{address.packed[-1]}"
+    return "llm-lan-local"
 
 
 def get_model_config(model_name: str | None = None) -> dict[str, Any]:

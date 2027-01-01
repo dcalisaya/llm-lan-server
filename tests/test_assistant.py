@@ -262,6 +262,105 @@ def test_start_and_check_backend_rejects_missing_alias_in_catalog():
     assert "no anuncia" in result["details"]
 
 
+# --- proxy start + verification (stubbed) ------------------------------------
+
+
+def _proxy_prober(health_sequence, models_status=200):
+    state = {"health_calls": 0}
+
+    def prober(url, headers=None):
+        if url.endswith("/health"):
+            idx = min(state["health_calls"], len(health_sequence) - 1)
+            state["health_calls"] += 1
+            return health_sequence[idx], None
+        if url.endswith("/v1/models"):
+            if models_status == 200:
+                return 200, {"data": [{"id": "gemma-setup"}]}
+            return models_status, None
+        return None, None
+    return prober
+
+
+def test_start_and_check_proxy_uses_existing_proxy_without_starting():
+    calls = []
+    result = assistant.start_and_check_proxy(
+        starter=lambda host, port: calls.append((host, port)) or 0,
+        prober=_proxy_prober([200]),
+        api_config={"host": "127.0.0.1", "port": 8082},
+        read_api_key=lambda project_dir: "",
+    )
+    assert result["status"] == "ok"
+    assert calls == []
+
+
+def test_start_and_check_proxy_starts_loopback_and_verifies_catalog():
+    result = assistant.start_and_check_proxy(
+        starter=lambda host, port: 0,
+        prober=_proxy_prober([None, 200]),
+        timeout=1, poll_interval=0,
+        api_config={"host": "127.0.0.1", "port": 8082},
+        read_api_key=lambda project_dir: "test-key",
+    )
+    assert result["status"] == "ok"
+    assert result["api_base"] == "http://127.0.0.1:8082"
+
+
+def test_start_and_check_proxy_never_exposes_non_loopback_host():
+    calls = []
+    result = assistant.start_and_check_proxy(
+        starter=lambda host, port: calls.append((host, port)) or 0,
+        prober=_proxy_prober([None]),
+        api_config={"host": "192.0.2.18", "port": 8081},
+        read_api_key=lambda project_dir: "",
+    )
+    assert result["status"] == "skipped"
+    assert calls == []
+
+
+def test_start_and_check_proxy_reports_401_as_error():
+    result = assistant.start_and_check_proxy(
+        starter=lambda host, port: 0,
+        prober=_proxy_prober([200], models_status=401),
+        api_config={"host": "127.0.0.1", "port": 8082},
+        read_api_key=lambda project_dir: "wrong-key",
+    )
+    assert result["status"] == "error"
+    assert "401" in result["details"]
+
+
+# --- working-model offer -------------------------------------------------------
+
+
+def test_offer_working_model_yes_never_changes_active_model():
+    calls = []
+    result = assistant.offer_working_model(
+        assume_yes=True, runner=lambda argv, cwd: calls.append(argv) or 0,
+        stdin_isatty=True,
+    )
+    assert result["status"] == "skipped"
+    assert calls == []
+
+
+def test_offer_working_model_non_tty_skips():
+    result = assistant.offer_working_model(
+        assume_yes=False, runner=lambda argv, cwd: 0, stdin_isatty=False,
+    )
+    assert result["status"] == "skipped"
+
+
+def test_offer_working_model_tty_yes_launches_console_start(monkeypatch):
+    monkeypatch.setattr(assistant, "_confirm", lambda prompt, assume_yes: True)
+    calls = []
+    result = assistant.offer_working_model(
+        assume_yes=False,
+        runner=lambda argv, cwd: calls.append(argv) or 0,
+        stdin_isatty=True,
+    )
+    assert result["status"] == "ok"
+    assert calls[0][-1] == "start"
+    assert "console.py" in calls[0][1]
+
+
 # --- end-to-end check mode ----------------------------------------------------
 
 

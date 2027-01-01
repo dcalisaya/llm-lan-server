@@ -24,3 +24,9 @@ env/
 /server.env
 /recommender/target/
 
+/.engines/
+
+/console/target/
+/.rust-build.*/
+/bin/llm-lan
+/bin/llm-lan.new

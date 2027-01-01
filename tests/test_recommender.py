@@ -13,12 +13,16 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 BINARY = ROOT / "recommender/target/release/llm-lan-server-recommend"
+COMMAND = [str(BINARY)]
+if (ROOT / "bin/llm-lan").is_file():
+    BINARY = ROOT / "bin/llm-lan"
+    COMMAND = [str(BINARY), "recommend"]
 PROFILES = ROOT / "profiles/hardware.json"
 
 
 def run_recommender(*extra):
     result = subprocess.run(
-        [str(BINARY), "--profiles", str(PROFILES), "--json", *extra],
+        [*COMMAND, "--profiles", str(PROFILES), "--json", *extra],
         capture_output=True, text=True, timeout=15,
     )
     if result.returncode != 0 and "Unknown option" in result.stderr:
