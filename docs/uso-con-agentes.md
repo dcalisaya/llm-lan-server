@@ -119,6 +119,10 @@ En [viabilidad](operations.md#viabilidad-de-una-configuración), compara
 `estimate.ram` con `estimate.available_now`. Si el primero dice `candidate`
 y el segundo `exceeds_budget`, el equipo podría tener capacidad suficiente
 cuando cambie la carga. El agente debe informar del margen sin cerrar procesos.
+En Apple Silicon pide al agente que indique la presión actual y el swap.
+Si recibe `monitor_unified_memory`, debe explicar qué falta verificar y
+proponer una prueba controlada. Después, pídele que revise `memory.unified`
+en el historial y separe el uso del sistema del consumo del motor.
 En NVIDIA puedes repetir con `--device cuda` y revisar `estimate.gpu_resident`.
 
 **Ejemplo de respuesta para el caso de voz**

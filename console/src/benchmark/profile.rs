@@ -473,7 +473,7 @@ fn profile(
             "source":source,"gguf_source":quant_source,"online":net,"parameters":card["parameters"],
             "dtype":card["dtype"],"architecture":config["model_type"],"declared_context":budget.declared
         },
-        "hardware":{"detected":hw,"cpu":cpu,"available_gib":available},
+        "hardware":{"detected":hw,"cpu":cpu,"available_gib":available,"unified":super::unified::snapshot()},
         "assumptions":{
             "sessions":sessions,"system_reserve_gib":reserve,"runtime_range_gib":[2,5],
             "device_reserve_gib":1.5,"attention_kv_fp16_bytes_per_token":budget.kv,
@@ -537,6 +537,11 @@ fn profile(
     Ok(result)
 }
 fn show(v: &Value) {
+    if let Ok(snapshot) =
+        serde_json::from_value::<super::unified::Snapshot>(v["hardware"]["unified"].clone())
+    {
+        snapshot.show();
+    }
     println!(
         "{} · estimación sin inferencia",
         v["model"].as_str().unwrap_or_default()

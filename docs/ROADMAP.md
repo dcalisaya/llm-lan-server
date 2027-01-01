@@ -96,6 +96,11 @@ Los criterios permanentes son las
       22 224 MiB de expertos observados. Se contrastaron escenarios de 64K
       y 128K sin ejecutar inferencia. Falta medir el pico total en la misma
       configuración y el coste de las lecturas desde SSD.
+- [x] Preguntas 1 y 2. El perfil incorpora [presión y swap en Apple Silicon](operations.md#memoria-unificada-en-apple-silicon).
+      Con presión normal y 11 686 MiB de expertos, NemoChonk pasó a requerir
+      evidencia en 64K y 128K al exceder la disponibilidad instantánea.
+      Se probó el muestreo con un servidor local simulado. Falta repetir
+      con Splash para contrastar la telemetría integrada bajo carga.
 - [ ] Contrastar con mediciones la residencia real, los buffers y la caché
       de arquitecturas híbridas antes de recomendar un límite de contexto.
 

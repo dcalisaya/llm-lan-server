@@ -4,6 +4,7 @@ mod client;
 mod long;
 mod profile;
 mod tasks;
+mod unified;
 mod viability;
 
 use client::{Identity, Proxy, Sample};
@@ -192,6 +193,8 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
 
 #[derive(Default, Serialize, Deserialize)]
 struct Memory {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unified: Option<unified::Monitoring>,
     peak_rss_mib: Option<f64>,
     peak_gpu_mib: Option<u64>,
 }
@@ -345,6 +348,9 @@ impl Report {
             num(self.memory.peak_rss_mib),
             num(self.memory.peak_gpu_mib.map(|v| v as f64))
         );
+        if let Some(m) = &self.memory.unified {
+            m.show();
+        }
         if let Some(window) = self.settings.long_context {
             println!("Ventana {window} · fase · entrada · caché · primer texto ms · total ms · lectura MiB · exactitud");
             for s in &self.samples {
@@ -584,6 +590,9 @@ async fn measure(opts: Options) -> io::Result<()> {
         .as_millis();
     let mut samples = Vec::new();
     let mut memory = Memory::default();
+    if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        memory.unified.get_or_insert_default().sample();
+    }
     let start = Instant::now();
     let mut wall_ms = 0.;
     'rounds: for round in 1..=s.repeat {
@@ -621,14 +630,17 @@ async fn measure(opts: Options) -> io::Result<()> {
             }
             // Sampling stays outside the async HTTP path.
             while !jobs.is_empty() {
-                if let Some(pid) = proxy.pid {
+                if proxy.pid.is_some() || memory.unified.is_some() {
                     tokio::select! {
                         result = jobs.join_next() => samples.push(result.unwrap().map_err(io::Error::other)?),
                         _ = tokio::time::sleep(Duration::from_millis(500)) => {
-                            memory = tokio::task::spawn_blocking(move || {
-                                memory.sample(pid);
-                                memory
-                            }).await.map_err(io::Error::other)?;
+                            if let Some(m) = &mut memory.unified { m.sample(); }
+                            if let Some(pid) = proxy.pid {
+                                memory = tokio::task::spawn_blocking(move || {
+                                    memory.sample(pid);
+                                    memory
+                                }).await.map_err(io::Error::other)?;
+                            }
                         }
                     }
                 } else {
@@ -636,6 +648,9 @@ async fn measure(opts: Options) -> io::Result<()> {
                 }
             }
             wall_ms += batch.elapsed().as_secs_f64() * 1000.;
+            if let Some(m) = &mut memory.unified {
+                m.sample();
+            }
             if let Some(pid) = proxy.pid {
                 memory.sample(pid)
             }

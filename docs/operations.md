@@ -535,6 +535,34 @@ La compatibilidad sigue en `unverified` en los tres casos. Si el artefacto no
 figura en los escenarios, el comando devuelve un error sin sustituirlo por
 otra variante.
 
+### Memoria unificada en Apple Silicon
+
+El perfil v1 añade `hardware.unified` con `pressure` y `swap_used_mib`.
+Los campos desconocidos quedan en `null`. En otras plataformas el objeto
+es `null`. El swap refleja el uso del sistema al consultar y nunca se suma al
+presupuesto. Para `--device ram` se aplican estas reglas.
+
+- Con presión `normal`, si `estimate.available_now` dice `exceeds_budget`
+  pero `estimate.ram` es `candidate` o `tight`, se conserva la estimación
+  y se añade `reclaimable_memory_unverified`. Sin otros bloqueos, la decisión
+  es `needs_evidence` y el paso siguiente es `monitor_unified_memory`.
+  Sigue siendo necesario comprobar los demás requisitos y el límite del motor.
+- Con `warning` o `critical`, `memory_pressure_high` bloquea la recomendación
+  actual. Reevalúa tras reducir la carga o la residencia de expertos.
+- Con presión desconocida se conserva el cálculo conservador y se añade
+  `memory_pressure_unknown`. La consulta es de solo lectura.
+
+El informe de medición v1 añade en Apple Silicon `memory.unified`, incluso
+con motores externos. Se toma una muestra antes de los lotes evaluados,
+durante esperas de unos 500 ms y al final de cada lote. La calibración
+previa y el arranque quedan fuera. `samples` y `unknown_pressure_samples`
+indican la cobertura. `peak_pressure` recoge el peor nivel conocido.
+`swap_start_mib`, `swap_peak_mib` y `swap_delta_mib` registran uso inicial,
+máximo observado y diferencia final menos inicial. Un extremo desconocido
+deja la diferencia en `null`. Las cifras incluyen otras aplicaciones.
+El muestreo es informativo y no detiene el motor. Los informes antiguos
+siguen disponibles sin estos campos.
+
 ### Medir motores externos
 
 En Apple Silicon puedes medir Splash 1.9.3 ya iniciado con el proxy Rust

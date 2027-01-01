@@ -2,6 +2,7 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import platform
 import re
 from pathlib import Path
 import subprocess
@@ -132,6 +133,14 @@ def test_history_and_comparison(service):
     assert server.count == 0
     first = run(*args, "--node", "llm-lan-test")
     assert first["identity"]["model"] == "served"
+    if platform.system() == "Darwin" and platform.machine() == "arm64":
+        signals = first["memory"]["unified"]
+        assert signals["samples"] >= 2
+        assert signals["peak_pressure"] in (None, "normal", "warning", "critical")
+        if signals["swap_start_mib"] is not None:
+            assert signals["swap_peak_mib"] >= signals["swap_start_mib"]
+    else:
+        assert "unified" not in first["memory"]
     assert first["summary"][0]["passed"] == 2
     assert first["samples"][0]["first_visible_ms"] is not None
     assert first["samples"][0]["completion_tokens"] == 13

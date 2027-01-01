@@ -170,7 +170,22 @@ impl Request {
             Some("tight") => checks.push("process_limit_tight"),
             _ => {}
         }
+        let apple = platform == "macos-apple-silicon" && self.device == "ram";
+        let pressure = p["hardware"]["unified"]["pressure"].as_str();
+        let ram = estimate.and_then(|c| c["ram"].as_str());
+        let probe = apple
+            && memory == "exceeds_budget"
+            && pressure == Some("normal")
+            && matches!(ram, Some("candidate" | "tight"));
+        if apple {
+            match pressure {
+                Some("warning" | "critical") => blockers.push("memory_pressure_high"),
+                Some("normal") => {}
+                _ => checks.push("memory_pressure_unknown"),
+            }
+        }
         match memory {
+            "exceeds_budget" if probe => checks.push("reclaimable_memory_unverified"),
             "exceeds_budget" => blockers.push("resident_budget_exceeded"),
             "tight" => checks.push("memory_tight"),
             "candidate" => {}
@@ -178,6 +193,8 @@ impl Request {
         }
         let (decision, next) = if !blockers.is_empty() {
             ("blocked", "revise_configuration")
+        } else if probe {
+            ("needs_evidence", "monitor_unified_memory")
         } else if !checks.is_empty() {
             ("needs_evidence", "verify_requirements")
         } else {
@@ -213,6 +230,9 @@ pub(super) fn show(v: &Value) {
         println!(
             "  - {}",
             match code.as_str().unwrap() {
+                "memory_pressure_high" => "Presión elevada o crítica. Espera o reduce la residencia antes de medir.",
+                "memory_pressure_unknown" => "Falta comprobar la presión de memoria del sistema.",
+                "reclaimable_memory_unverified" => "El mínimo supera la disponibilidad actual. Verifica los requisitos y prueba con presión y swap monitorizados. Reduce la residencia si sube la presión.",
                 "ssd_streaming_unverified" =>
                     "Comprueba la lectura desde SSD, los búferes y la latencia.",
                 "kv_precision_unverified" =>
@@ -263,6 +283,48 @@ mod tests {
         request
             .assess(&p, &row, None, Some(format), "llama-server", true)
             .unwrap()
+    }
+
+    #[test]
+    fn apple_pressure_only_relaxes_the_current_snapshot() {
+        let request = Request {
+            task: "coding".into(),
+            engine: "llama.cpp".into(),
+            variant: "demo".into(),
+            device: "ram".into(),
+            context: 4096,
+            long: false,
+        };
+        let mut p = json!({"hardware":{"detected":{"platform":"macos-apple-silicon"},
+            "unified":{"pressure":"normal","swap_used_mib":6000}},
+            "metadata":{"architecture":"llama","declared_context":8192}});
+        let mut row = json!({"contexts":[{"tokens_per_session":4096,"ram":"candidate",
+            "available_now":"exceeds_budget","process_limit":"candidate"}]});
+        let check = |p: &Value, row: &Value| {
+            request
+                .assess(p, row, None, Some("gguf"), "llama-server", true)
+                .unwrap()
+        };
+        let result = check(&p, &row);
+        assert_eq!(result["decision"], "needs_evidence");
+        assert_eq!(result["next_step"], "monitor_unified_memory");
+        assert_eq!(result["memory"], "exceeds_budget");
+        for key in ["ram", "process_limit"] {
+            row["contexts"][0][key] = json!("exceeds_budget");
+            assert_eq!(check(&p, &row)["decision"], "blocked");
+            row["contexts"][0][key] = json!("candidate");
+        }
+        p["hardware"]["detected"]["platform"] = json!("linux-x86_64");
+        assert_eq!(check(&p, &row)["decision"], "blocked");
+        p["hardware"]["detected"]["platform"] = json!("macos-apple-silicon");
+        p["hardware"]["unified"] = Value::Null;
+        assert_eq!(check(&p, &row)["decision"], "blocked");
+        row["contexts"][0]["available_now"] = json!("candidate");
+        assert_eq!(check(&p, &row)["decision"], "needs_evidence");
+        for pressure in ["warning", "critical"] {
+            p["hardware"]["unified"] = json!({"pressure":pressure});
+            assert_eq!(check(&p, &row)["blockers"], json!(["memory_pressure_high"]));
+        }
     }
 
     #[test]

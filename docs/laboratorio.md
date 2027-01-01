@@ -165,8 +165,10 @@ y requiere confirmar soporte del motor.
 Compara `estimate.process_limit` con `estimate.available_now` en cada
 ventana. La primera cifra de referencia es un límite propuesto para el
 proceso. La segunda evaluación refleja la memoria disponible durante la
-consulta. Si el límite admite la configuración pero la memoria libre es
-insuficiente, espera otra oportunidad para medirla.
+consulta. En Apple Silicon revisa también la [presión del sistema](operations.md#memoria-unificada-en-apple-silicon).
+Si aparece `monitor_unified_memory`, comprueba primero los requisitos
+pendientes y empieza con una sola sesión. Compara la presión máxima y
+la variación del swap antes de ampliar la ventana.
 
 Para validar el cálculo registra el pico de memoria en la misma ejecución
 que la entrada larga. Mide tiempo hasta el primer token visible, velocidad
