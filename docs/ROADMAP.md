@@ -61,7 +61,16 @@ Los criterios permanentes son las
       Rust. En pruebas locales con motores simulados se validaron la ejecución
       JSON, el rechazo de catálogo ambiguo antes de enviar tareas, el descarte
       por cambio de compilación y la selección de contextos equivalentes.
-      Falta contrastar dos motores reales y verificar pesos y plantilla.
+      En la validación real de la pregunta 2 (revisión `a59b47f`), llama.cpp
+      sirvió tareas de programación y asistencia en Apple Silicon y Linux CUDA.
+      Ollama externo y llama.cpp leyeron el mismo GGUF de Qwen3 0.6B en
+      Apple Silicon con contexto 4096, concurrencia 1 y límite de salida 2048.
+      La comparación estricta rechazó la pareja por ranuras desconocidas y
+      ausencia de un identificador de pesos comparable. Una respuesta de
+      Ollama se truncó. Una ronda por rol no permite recomendar motor.
+- [ ] Mostrar por qué se descarta cada pareja. Distinguir el identificador
+      del paquete de la huella de los pesos y registrar plantilla y política
+      de razonamiento. Validar la equivalencia antes de repetir las rondas.
 
 **Otros pendientes**
 
