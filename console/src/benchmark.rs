@@ -1,4 +1,5 @@
 //! Versioned local benchmark of a running OpenAI-compatible proxy.
+mod bundle;
 mod client;
 mod profile;
 mod tasks;
@@ -19,6 +20,9 @@ use tokio::task::JoinSet;
 const DIR: &str = "experiments/benchmarks";
 const HELP: &str = "llm-lan benchmark --list [--json]
 llm-lan benchmark --profile MODELO_O_URL [--online] [--lessons ARCHIVO] [--concurrency 1|2|4] [--json]
+llm-lan benchmark --profile FILTRO [--path DIR]... [--hf-cache] [--variant ARTEFACTO]
+                  [--aux all|none|ROL,...] [--ram-aux ROL,...] [--concurrency 1|2|4] [--json]
+Opciones de viabilidad (variante opcional con inventario local)
                   [--engine MOTOR --variant ARTEFACTO --task coding|assistant|agent|automation|voice|vision
                    [--context TOKENS] [--device ram|cuda]]
 llm-lan benchmark --identify [--node NOMBRE] [--json]

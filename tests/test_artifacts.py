@@ -107,3 +107,88 @@ def test_invalid_header_and_no_external_links(tmp_path):
     group, = result["artifacts"]
     assert group["issues"] == ["invalid:bad.gguf"]
     assert result["skipped"] == 2
+
+
+def profile(root, query, *args, ok=True):
+    result = subprocess.run(
+        [BIN, "benchmark", "--profile", query, "--json", *args],
+        cwd=root, capture_output=True, timeout=10,
+        env={"HF_HUB_CACHE": str(root / "hub")},
+    )
+    assert (result.returncode == 0) == ok, result.stderr
+    assert not (root / "experiments").exists()
+    if ok:
+        doc = json.loads(result.stdout)
+        assert not doc["inference_performed"] and not doc["metadata"]["online"]
+        return doc
+
+
+def test_inventory_placement_and_exclusions(tmp_path):
+    (tmp_path / "Example-Compact.strata").write_bytes(b"STRATA\0" + bytes(25))
+    (tmp_path / "Example-Vision.strata").write_bytes(b"STRATA\0" + bytes(9))
+    (tmp_path / "Example-PLE-Q8.gguf").write_bytes(b"GGUF" + bytes(60))
+    args = ("--path", ".", "--engine", "strata", "--task", "coding", "--device", "cuda")
+    full = profile(tmp_path, "compact", *args)
+    assert full["scenarios"][0]["auxiliary_gib"] == 80 / 2**30
+    split = profile(tmp_path, "compact", *args, "--aux", "ple", "--ram-aux", "ple")
+    assert split["inventory"]["host_auxiliary_gib"] == 64 / 2**30
+    assert split["scenarios"][0]["auxiliary_gib"] == 0
+    assert split["inventory"]["auxiliary_bytes"] == 80
+    places = {p["role"]: p["placement"] for p in split["inventory"]["components"]}
+    assert places == {"weights": "cuda", "vision": "excluded", "ple": "ram"}
+    assert "placement_unverified" in split["viability"]["checks"]
+    assert split["viability"]["estimate"]["kv_gib"] is None
+    for extra in [("--aux", "draft"), ("--aux", "none", "--ram-aux", "ple"), ("--online",)]:
+        profile(tmp_path, "compact", *args, *extra, ok=False)
+    profile(tmp_path, "compact", "--path", ".", "--ram-aux", "ple", ok=False)
+
+
+def test_profile_index_and_rejection(tmp_path):
+    root = tmp_path / "sample"
+    root.mkdir()
+    files = ["a.safetensors", "b.safetensors"]
+    (root / "model.safetensors.index.json").write_text(
+        json.dumps({"weight_map": {"a": files[0], "b": files[1], "c": files[0]}}))
+    (root / "config.json").write_text(json.dumps({
+        "model_type": "demo", "quantization_config": {"quant_method": "exl3"},
+        "text_config": {"max_position_embeddings": 8192, "head_dim": 128,
+                        "num_hidden_layers": 8, "num_key_value_heads": 2}}))
+    safe(root / files[0])
+    args = ("--path", ".", "--engine", "llama.cpp", "--task", "coding")
+    profile(tmp_path, "sample", *args, ok=False)
+    safe(root / files[1])
+    result = profile(tmp_path, "sample", *args)
+    assert result["scenarios"][0]["weight_bytes"] == 48
+    assert result["inventory"]["quantization"] == "exl3"
+    assert result["metadata"]["declared_context"] == 8192
+    assert result["assumptions"]["attention_kv_fp16_bytes_per_token"] == 8192
+    assert "requires_gguf" in result["viability"]["blockers"]
+
+
+def test_gguf_hub_profile_reads_local_metadata(tmp_path):
+    def string(s):
+        return struct.pack("<Q", len(s)) + s.encode()
+
+    fields = {"context_length": 16384, "attention.head_count_kv": 2,
+              "attention.key_length": 128, "attention.value_length": 128, "block_count": 4}
+    data = b"GGUF" + struct.pack("<IQQ", 3, 1, len(fields) + 1)
+    data += string("general.architecture") + struct.pack("<I", 8) + string("qwen3")
+    for key, value in fields.items():
+        data += string("qwen3." + key) + struct.pack("<II", 4, value)
+    repo = tmp_path / "hub/models--org--demo"
+    root = repo / "snapshots/abc"
+    root.mkdir(parents=True)
+    (repo / "blobs").mkdir()
+    blob = repo / "blobs/weight"
+    blob.write_bytes(data)
+    (root / "demo.gguf").symlink_to(blob)
+    (root / "demo2.gguf").symlink_to(blob)
+    args = ("--hf-cache", "--engine", "llama.cpp", "--task", "assistant")
+    profile(tmp_path, "demo", *args, ok=False)
+    report = profile(tmp_path, "demo", *args, "--variant", "demo.gguf", "--concurrency", "2")
+    assert report["inventory"]["revision"] == "abc"
+    assert report["inventory"]["repository"] == "org/demo"
+    assert report["metadata"]["architecture"] == "qwen3"
+    assert report["viability"]["estimate"]["kv_gib"] == 4096 * 4096 * 2 / 2**30
+    (root / "draft.gguf").write_bytes(data)
+    profile(tmp_path, "demo", *args, "--variant", "draft.gguf", ok=False)

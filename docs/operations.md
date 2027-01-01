@@ -400,9 +400,8 @@ auxiliares ambiguos.
 
 `weight_bytes` y `auxiliary_bytes` expresan tamaños lógicos de archivos.
 Un blob compartido puede aparecer en varias revisiones. No sumes estas
-cifras para calcular ocupación física o VRAM. El inventario aún no alimenta
-automáticamente `benchmark --profile`. Para perfilar una variante local
-comprueba antes el registro, los componentes y su distribución en memoria.
+cifras para calcular ocupación física o VRAM. Para evaluar los archivos, pasa
+los mismos orígenes al [perfil local](#perfil-de-archivos-descubiertos).
 
 ## Perfilar antes de medir
 
@@ -432,6 +431,38 @@ VRAM. Los estados recurrentes y buffers de audio y vídeo requieren validación.
 `exceeds_budget` que incluso el escenario bajo lo supera y `unknown` datos
 insuficientes. Solo `local_reports` recoge mediciones. Los valores ausentes
 se conservan como `null`.
+
+### Perfil de archivos descubiertos
+
+`benchmark --profile FILTRO --path DIR` o `--hf-cache` reutiliza la inspección
+local. Puedes repetir `--path`. Este modo excluye `--online` y no vincula
+informes por similitud de nombres. Sin orígenes explícitos se mantiene la
+consulta por registro o ficha. El [laboratorio](laboratorio.md) incluye una
+práctica con tres escenarios de residencia.
+
+El perfil admite una sola coincidencia con pesos y sin incidencias conocidas.
+Para desambiguar usa `--variant` con el nombre exacto del inventario. Si el
+nombre se repite entre revisiones, precisa el filtro con la revisión.
+Con `--engine` y `--task` obtienes también una decisión de viabilidad.
+
+- `--aux all` incluye todos los auxiliares detectados por defecto. `none`
+  los excluye. Una lista separada por comas, como `ple,mtp`, incluye solo
+  esos roles. Los pesos principales siempre se cuentan.
+- `--ram-aux ple` requiere `--device cuda`. Los roles indicados deben estar
+  seleccionados. La consola los presupuesta por separado en RAM.
+- El objeto opcional `inventory` v1 conserva los tamaños en disco. Cada
+  componente añade `placement` con valor `ram`, `cuda` o `excluded`.
+  `scenarios[].auxiliary_gib` solo cuenta auxiliares en el dispositivo principal.
+  `host_auxiliary_gib`, `host_budget_gib` y `host_status` describen la RAM
+  adicional. `device_budget_gib` es el presupuesto disponible para el dispositivo
+  elegido. En un reparto mixto usa `gpu_resident` y `host_status` por separado.
+- `metadata.local_source` identifica `config.json` o `gguf_header`. El lector
+  acotado de GGUF v2/v3 extrae arquitectura y contexto cuando están presentes.
+  Solo estima KV en disposiciones de atención uniforme reconocidas. Los
+  campos desconocidos quedan en `null`.
+- `placement_unverified` recuerda que el inventario describe archivos y la
+  colocación es una hipótesis. `host_budget_exceeded` impide aprobar una
+  distribución cuyos auxiliares exceden la RAM disponible.
 
 ### Viabilidad de una configuración
 

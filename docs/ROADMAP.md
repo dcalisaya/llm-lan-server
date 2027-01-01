@@ -74,9 +74,12 @@ Los criterios permanentes son las
       52,11 GiB). En macOS se distinguieron dos variantes GGUF en snapshots
       y un borrador sin pesos principales. Las pruebas cubren índices
       incompletos, enlaces externos y asociaciones ambiguas.
-- [ ] Integrar los conjuntos en viabilidad. Verificar metadatos internos
-      del modelo y la distribución de componentes entre RAM y VRAM antes
-      de presupuestar el contexto.
+- [x] Conectar inventario y [viabilidad local](laboratorio.md) para la
+      pregunta 1. En macOS se leyó contexto GGUF y se estimó KV de Qwen3.
+      En Linux se perfilaron FITQ, EXL3 y Strata. Proponer PLE en RAM redujo
+      el mínimo estimado de VRAM, con KV y soporte aún sin verificar.
+- [ ] Contrastar con mediciones la residencia real, los buffers y la caché
+      de arquitecturas híbridas antes de recomendar un límite de contexto.
 
 **Otros pendientes**
 

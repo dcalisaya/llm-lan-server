@@ -60,6 +60,7 @@ impl Request {
             .find(|r| row["source"] == "registry" && r["name"] == self.variant);
         let format = match local {
             Some(file) => file["format"].as_str(),
+            None if row["source"] == "inventory" => row["format"].as_str(),
             None if self.variant == "safetensors" => Some("safetensors"),
             None if self.variant.ends_with(".gguf") => Some("gguf"),
             _ => None,
@@ -86,6 +87,14 @@ impl Request {
     ) -> io::Result<Value> {
         let mut blockers = vec![];
         let mut checks = vec![];
+        if p["inventory"].is_object() {
+            checks.push("placement_unverified");
+            match p["inventory"]["host_status"].as_str() {
+                Some("exceeds_budget") => blockers.push("host_budget_exceeded"),
+                Some("unknown") => checks.push("host_memory_unknown"),
+                _ => {}
+            }
+        }
         if !detected {
             checks.push("binary_not_detected");
         }
@@ -97,7 +106,9 @@ impl Request {
             blockers.push("missing_components");
         }
         match (self.engine.as_str(), format) {
-            ("llama.cpp" | "llama.cpp-omni", Some("safetensors")) => blockers.push("requires_gguf"),
+            ("llama.cpp" | "llama.cpp-omni", Some("safetensors" | "fitq" | "strata")) => {
+                blockers.push("requires_gguf")
+            }
             ("llama.cpp" | "llama.cpp-omni", Some("gguf")) => {}
             _ => checks.push("format_unverified"),
         }
@@ -183,6 +194,11 @@ pub(super) fn show(v: &Value) {
         println!(
             "  - {}",
             match code.as_str().unwrap() {
+                "placement_unverified" =>
+                    "Verifica la selección y ubicación de los componentes con el motor.",
+                "host_budget_exceeded" =>
+                    "Los auxiliares en RAM exceden el presupuesto del sistema.",
+                "host_memory_unknown" => "Falta verificar el presupuesto de RAM para auxiliares.",
                 "binary_not_detected" => "Ejecutable sin detectar en las rutas consultadas.",
                 "missing_components" => "Faltan componentes locales.",
                 "requires_gguf" => "La carga directa requiere GGUF.",

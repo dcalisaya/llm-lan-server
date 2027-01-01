@@ -7,6 +7,7 @@ use ratatui::{
 mod artifacts;
 mod benchmark;
 mod discovery;
+mod gguf;
 mod local;
 mod proxy;
 mod services;

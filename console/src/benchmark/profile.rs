@@ -1,5 +1,5 @@
 //! Read-only screening before inference. Remote data is never evaluated as code.
-use super::{invalid, reports, tasks, viability::Request, HELP};
+use super::{bundle::Bundle, invalid, reports, tasks, viability::Request, HELP};
 use crate::local;
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, fs, io, path::Path, process::Command};
@@ -326,13 +326,20 @@ fn profile(
     lessons: Option<&str>,
     sessions: u64,
     request: Option<Request>,
+    bundle: Option<Bundle>,
 ) -> io::Result<Value> {
     let data: Value = serde_json::from_str(include_str!("../../../profiles/evidence.json"))?;
     let mut card = data["models"][id].clone();
-    if net {
+    if let Some(b) = &bundle {
+        card = json!({"config":b.config});
+    } else if net {
         online(id, &mut card)?
     }
-    let aliases = matches_local(id, &card)?;
+    let aliases = if bundle.is_some() {
+        BTreeSet::new()
+    } else {
+        matches_local(id, &card)?
+    };
     let history = reports(20, false, false, |r| {
         super::evaluation_engine(&r.identity.engine).is_ok() && aliases.contains(&r.identity.model)
     })?;
@@ -391,7 +398,17 @@ fn profile(
     // Registry names are hints. File length cannot establish an artifact digest.
     let registry = Path::new("config/models.yaml");
     let mut local_files = Vec::new();
-    if registry.exists() {
+    if let Some(b) = &bundle {
+        let a = &b.artifact;
+        let mut row = budget.scenario(
+            a["name"].as_str().unwrap(),
+            a["weight_bytes"].as_u64().unwrap(),
+            Some(b.resident),
+        );
+        row["source"] = json!("inventory");
+        row["format"] = a["format"].clone();
+        variants.push(row);
+    } else if registry.exists() {
         for m in local::inventory(registry)?
             .into_iter()
             .filter(|m| aliases.contains(&m.name))
@@ -433,7 +450,9 @@ fn profile(
         std::env::var_os("PATH")
             .is_some_and(|path| std::env::split_paths(&path).any(|dir| dir.join(exe).is_file()))
     });
-    let next_step = if revision.is_none() && id.contains('/') {
+    let next_step = if bundle.is_some() {
+        "verify_artifact_and_runtime"
+    } else if revision.is_none() && id.contains('/') {
         "request_public_metadata"
     } else if card["reference"]["integration"] == "not_integrated" {
         "verify_runtime_and_protocol"
@@ -462,6 +481,34 @@ fn profile(
         },
         "next_step":next_step
     });
+    if let Some(mut b) = bundle {
+        let host_gib = b.host as f64 / GIB;
+        let available_ram = budget
+            .ram
+            .zip(reserve)
+            .zip(available)
+            .map(|((n, r), a)| (n - r).min(a));
+        b.artifact["host_auxiliary_gib"] = json!(host_gib);
+        b.artifact["host_budget_gib"] = json!(available_ram);
+        b.artifact["host_status"] = json!(if b.host == 0 {
+            "unused"
+        } else {
+            classify(available_ram, host_gib, Some(host_gib))
+        });
+        b.artifact["device_budget_gib"] = if b.artifact["device"] == "cuda" {
+            json!(budget.gpu.map(|g| g - 1.5))
+        } else {
+            json!(available_ram)
+        };
+        result["metadata"]["local_source"] = if b.config.is_null() {
+            Value::Null
+        } else if b.artifact["format"] == "gguf" {
+            json!("gguf_header")
+        } else {
+            json!("config.json")
+        };
+        result["inventory"] = b.artifact;
+    }
     if let Some(q) = request {
         result["viability"] = q.evaluate(&result)?;
         result["next_step"] = result["viability"]["next_step"].clone();
@@ -483,13 +530,45 @@ fn show(v: &Value) {
         "Pesos residentes + auxiliares + KV FP16 + 2–5 GiB de runtime. Reserva del sistema {} GiB.",
         v["assumptions"]["system_reserve_gib"]
     );
+    if let Some(parts) = v["inventory"]["components"].as_array() {
+        println!(
+            "Arquitectura {} · contexto declarado {} · presupuesto {} GiB en {}",
+            v["metadata"]["architecture"]
+                .as_str()
+                .unwrap_or("desconocida")
+                .escape_debug(),
+            v["metadata"]["declared_context"]
+                .as_u64()
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "desconocido".into()),
+            super::num(v["inventory"]["device_budget_gib"].as_f64()),
+            v["inventory"]["device"].as_str().unwrap_or("—")
+        );
+        for p in parts {
+            println!(
+                "  {} · {} · {:.2} GiB · {}",
+                p["role"].as_str().unwrap_or("—"),
+                p["placement"].as_str().unwrap_or("—"),
+                p["bytes"].as_f64().unwrap() / GIB,
+                p["file"].as_str().unwrap().escape_debug()
+            );
+        }
+        if v["inventory"]["host_status"] != "unused" {
+            println!(
+                "Auxiliares en RAM · {:.2} GiB de {} GiB · {}",
+                v["inventory"]["host_auxiliary_gib"].as_f64().unwrap(),
+                super::num(v["inventory"]["host_budget_gib"].as_f64()),
+                v["inventory"]["host_status"].as_str().unwrap_or("—")
+            );
+        }
+    }
     if v["viability"].is_object() {
         super::viability::show(&v["viability"]);
     }
     for row in v["scenarios"].as_array().into_iter().flatten() {
         println!(
             "\n{} · {:.2} GiB de pesos · auxiliares {} GiB",
-            row["artifact"].as_str().unwrap_or_default(),
+            row["artifact"].as_str().unwrap_or_default().escape_debug(),
             row["weights_gib"].as_f64().unwrap(),
             super::num(row["auxiliary_gib"].as_f64())
         );
@@ -567,15 +646,22 @@ fn show(v: &Value) {
 pub fn run(args: Vec<String>) -> io::Result<()> {
     let (mut target, mut lessons, mut sessions) = (None, None, 1);
     let (mut list, mut net, mut json_out) = (false, false, false);
+    let mut sources = Vec::new();
     let mut options = std::collections::BTreeMap::new();
     let mut args = args.into_iter();
     while let Some(arg) = args.next() {
         let mut value = || args.next().ok_or_else(|| invalid(HELP));
         match arg.as_str() {
             "--profile" if target.is_none() => target = Some(value()?),
+            "--path" => {
+                sources.push("--path".into());
+                sources.push(value()?);
+            }
+            "--hf-cache" => sources.push(arg),
             "--lessons" => lessons = Some(value()?),
             "--concurrency" => sessions = value()?.parse().map_err(|_| invalid(HELP))?,
-            "--engine" | "--variant" | "--task" | "--context" | "--device" => {
+            "--aux" | "--ram-aux" | "--engine" | "--variant" | "--task" | "--context"
+            | "--device" => {
                 let v = value()?;
                 if v.starts_with("--") || options.insert(arg, v).is_some() {
                     return Err(invalid(HELP));
@@ -591,7 +677,13 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
         return Err(invalid(HELP));
     }
     if list {
-        if !options.is_empty() || target.is_some() || net || lessons.is_some() || sessions != 1 {
+        if !sources.is_empty()
+            || !options.is_empty()
+            || target.is_some()
+            || net
+            || lessons.is_some()
+            || sessions != 1
+        {
             return Err(invalid(HELP));
         }
         let inventory: Vec<_> = tasks::suite()
@@ -620,13 +712,23 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
         }
         return Ok(());
     }
-    let id = repo(target.as_deref().ok_or_else(|| invalid(HELP))?)?;
+    let target = target.ok_or_else(|| invalid(HELP))?;
+    if !sources.is_empty() && net {
+        return Err(invalid("El inventario local no admite --online."));
+    }
+    let id = if sources.is_empty() {
+        repo(&target)?
+    } else {
+        target.as_str()
+    };
+    let bundle = Bundle::resolve(sources, id, &mut options)?;
     let result = profile(
         id,
         net,
         lessons.as_deref(),
         sessions,
         Request::parse(options)?,
+        bundle,
     )?;
     if json_out {
         println!("{result}")

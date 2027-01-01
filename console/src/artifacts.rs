@@ -22,6 +22,10 @@ struct Part {
 }
 #[derive(Serialize)]
 struct Group {
+    #[serde(skip)]
+    config: std::sync::Arc<Value>,
+    #[serde(skip)]
+    gguf: Option<PathBuf>,
     root: usize,
     name: String,
     directory: String,
@@ -257,6 +261,7 @@ impl Scan {
             .as_deref()
             .and_then(metadata)
             .unwrap_or_default();
+        let config = std::sync::Arc::new(config);
         let invalid_config = config_file.is_some() && !config.is_object();
         let (repo, rev) = if root.hub && depth >= 3 {
             let mut parts = rel.iter();
@@ -281,6 +286,8 @@ impl Scan {
         };
         let default_role = role(&dirname);
         let group = |name: String| Group {
+            config: config.clone(),
+            gguf: None,
             root: root.index,
             name,
             directory: rel.to_string_lossy().into_owned(),
@@ -364,6 +371,9 @@ impl Scan {
             if component.format == "fitq" && component.header == "recognized" {
                 g.quantization = fitq_rate(&p);
             }
+            if component.format == "gguf" {
+                g.gguf = Some(p.clone());
+            }
             if is_shard(&n) {
                 g.issues.push("unindexed_shard".into())
             }
@@ -434,56 +444,7 @@ pub fn run(args: Vec<String>) -> io::Result<()> {
     let mut paths = vec![];
     let mut machine = false;
     parse_sources(&mut args, &mut paths, &mut machine)?;
-    if paths.is_empty() {
-        paths.push((PathBuf::from("models"), false))
-    }
-    let mut scan = Scan::default();
-    let mut roots = vec![];
-    let mut seen = BTreeSet::new();
-    for (path, hub) in paths {
-        let dir = path.canonicalize().map_err(|_| {
-            io::Error::other(format!("Directorio no disponible: {}", path.display()))
-        })?;
-        if !dir.is_dir() {
-            return Err(invalid());
-        }
-        if !seen.insert(dir.clone()) {
-            continue;
-        }
-        roots.push(if hub { "hf_cache" } else { "directory" });
-        let root = Root {
-            dir,
-            index: roots.len() - 1,
-            hub,
-        };
-        scan.walk(&root, &root.dir, 0);
-    }
-    scan.groups.retain(|g| {
-        filter
-            .as_ref()
-            .is_none_or(|q| normalize(&format!("{}/{}", g.directory, g.name)).contains(q))
-    });
-    for g in &mut scan.groups {
-        for p in &g.components {
-            if p.role == "weights" {
-                g.weight_bytes += p.bytes
-            } else {
-                g.auxiliary_bytes += p.bytes
-            }
-            if matches!(p.header, "invalid" | "unreadable") {
-                g.issues.push(format!("{}:{}", p.header, p.file))
-            }
-        }
-        g.state = if !g.issues.is_empty() {
-            "needs_review"
-        } else if g.components.is_empty() {
-            "metadata_only"
-        } else if g.weight_bytes == 0 {
-            "auxiliary_only"
-        } else {
-            "unverified"
-        };
-    }
+    let (roots, scan) = scan(paths, filter.clone())?;
     if machine {
         println!(
             "{}",
@@ -557,4 +518,102 @@ fn parse_sources(
         }
     }
     Ok(())
+}
+
+fn scan(
+    mut paths: Vec<(PathBuf, bool)>,
+    filter: Option<String>,
+) -> io::Result<(Vec<&'static str>, Scan)> {
+    let invalid = || io::Error::new(io::ErrorKind::InvalidInput, HELP);
+    if paths.is_empty() {
+        paths.push((PathBuf::from("models"), false))
+    }
+    let mut scan = Scan::default();
+    let mut roots = vec![];
+    let mut seen = BTreeSet::new();
+    for (path, hub) in paths {
+        let dir = path.canonicalize().map_err(|_| {
+            io::Error::other(format!("Directorio no disponible: {}", path.display()))
+        })?;
+        if !dir.is_dir() {
+            return Err(invalid());
+        }
+        if !seen.insert(dir.clone()) {
+            continue;
+        }
+        roots.push(if hub { "hf_cache" } else { "directory" });
+        let root = Root {
+            dir,
+            index: roots.len() - 1,
+            hub,
+        };
+        scan.walk(&root, &root.dir, 0);
+    }
+    scan.groups.retain(|g| {
+        filter
+            .as_ref()
+            .is_none_or(|q| normalize(&format!("{}/{}", g.directory, g.name)).contains(q))
+    });
+    for g in &mut scan.groups {
+        for p in &g.components {
+            if p.role == "weights" {
+                g.weight_bytes += p.bytes
+            } else {
+                g.auxiliary_bytes += p.bytes
+            }
+            if matches!(p.header, "invalid" | "unreadable") {
+                g.issues.push(format!("{}:{}", p.header, p.file))
+            }
+        }
+        g.state = if !g.issues.is_empty() {
+            "needs_review"
+        } else if g.components.is_empty() {
+            "metadata_only"
+        } else if g.weight_bytes == 0 {
+            "auxiliary_only"
+        } else {
+            "unverified"
+        };
+    }
+    Ok((roots, scan))
+}
+
+pub(crate) fn select(
+    sources: Vec<String>,
+    query: &str,
+    variant: Option<&str>,
+) -> io::Result<(Value, Value)> {
+    let mut paths = vec![];
+    parse_sources(&mut sources.into_iter(), &mut paths, &mut false)?;
+    let filter = normalize(query);
+    if filter.is_empty() {
+        return Err(io::Error::other(HELP));
+    }
+    let (roots, scan) = scan(paths, Some(filter))?;
+    let mut matches = scan
+        .groups
+        .into_iter()
+        .filter(|g| variant.is_none_or(|v| v == g.name));
+    let group = matches.next().ok_or_else(|| {
+        io::Error::other("Sin coincidencias. Revisa models inspect con los mismos orígenes.")
+    })?;
+    if matches.next().is_some() {
+        return Err(io::Error::other(
+            "Hay varias coincidencias. Precisa --variant o el directorio con models inspect.",
+        ));
+    }
+    if group.state != "unverified" {
+        return Err(io::Error::other(format!(
+            "Conjunto no evaluable ({}). Revisa pesos, fragmentos y auxiliares en models inspect.",
+            group.state
+        )));
+    }
+    let mut artifact = serde_json::to_value(&group)?;
+    artifact["origin"] = json!(roots[group.root]);
+    artifact["skipped"] = json!(scan.skipped);
+    let mut config = (*group.config).clone();
+    if let Some(file) = group.gguf {
+        config = super::gguf::config(&file).unwrap_or_default();
+    }
+    Ok((artifact, config))
 }

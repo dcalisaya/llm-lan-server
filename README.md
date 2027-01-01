@@ -106,6 +106,8 @@ compilarla: `make console-build`.
 
 ## Documentación
 
+- [Laboratorio de inferencia local](docs/laboratorio.md) — cómo comparar
+  distribuciones de pesos entre RAM y VRAM antes de iniciar el motor.
 - [Guía de operaciones](docs/operations.md) — motores, plataformas, proxy,
   LAN, consola y recuperación.
 - [Visión de producto](docs/PRODUCT_VISION.md) — dirección y alcance.

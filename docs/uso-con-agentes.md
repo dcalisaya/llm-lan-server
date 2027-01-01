@@ -53,6 +53,14 @@ sin abrir una sesión de inferencia puedes pedirle lo siguiente.
 > auxiliares y fragmentos faltantes. Indica qué queda por verificar antes
 > de estimar memoria. No modifiques el registro.
 
+Para [comparar alternativas de memoria](laboratorio.md), continúa así.
+
+> Usa el mismo filtro y los mismos orígenes con benchmark --profile.
+> Si hay varias variantes, enuméralas antes de elegir. Calcula el presupuesto
+> con todos los componentes y luego solo con los necesarios para mi tarea.
+> Señala qué ubicaciones admite realmente el motor y cuáles son hipótesis.
+> Detente antes de iniciar servicios.
+
 El [inventario de motores](operations.md#descubrir-motores-sin-iniciarlos)
 distingue ejecutables y servicios. Para investigar una iniciativa nueva,
 añade `--candidate NOMBRE_DEL_BINARIO` a `engines`. Un ejecutable detectado
