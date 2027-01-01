@@ -28,15 +28,17 @@ viabilidad y medición por tarea.
 
 | Capacidad | Estado |
 | --- | --- |
-| Proxy OpenAI-compatible (Rust integrado; Python como respaldo) | Implementado y probado |
-| Motor base llama.cpp (Metal / CPU / CUDA opt-in) | Implementado; línea base CUDA validada en RTX 5070 Ti |
-| Motores opcionales Splash y mirai | Adaptadores disponibles sin incorporación guiada |
+| Proxy OpenAI-compatible (Rust predeterminado; Python como respaldo) | Implementado y probado |
+| Motor base llama.cpp (Metal / CPU / CUDA opt-in) | Implementado; línea base CUDA validada en una GPU concreta, no generalizada |
+| Splash y mirai | Adaptadores de lectura y arranque por scripts; el supervisor Rust solo gestiona llama.cpp |
 | Recomendador Rust y Lab local | Implementados; las cifras son estimaciones |
 | Instalador `scripts/install.sh` (preflight de solo lectura, `--check`, `--proxy-only`) | Implementado; validado en Apple Silicon. Instalaciones limpias de Linux CPU y Apple Silicon dedicadas pendientes |
 | Asistente guiado `scripts/assistant.py` | Implementado |
 | Catálogo externo (CanIRun.ai / `runai`) | Propuesto, sin implementación ([ADR-002](docs/adr/002-external-catalog-interoperability.md)); referencia externa independiente, sin afiliación |
 | Nuevos motores (TensorFold, Basalt, Hyperflare, …) | Candidatos, sin integración |
 | Acceso LAN | Implementado, solo con host y clave explícitos |
+
+Las Ollama se conservan solo como compatibilidad externa de API, fuera del flujo de descubrimiento, viabilidad y medición.
 
 Los criterios de aceptación permanentes son las
 [cinco preguntas de ADR-004](docs/adr/004-onboarding-fresh-install.md).
@@ -45,8 +47,8 @@ El producto no se declara completo hasta superarlas con evidencia.
 ## Instalación
 
 Requisitos: Git, Make, Python 3.10 o posterior. Rust/Cargo se necesita
-para compilar el recomendador y la consola (o se usa el binario ya
-construido en `bin/` si está presente).
+para compilar `bin/llm-lan` y el recomendador; ese binario no se incluye
+en el repositorio y debe construirse con `make console-build`.
 
 ```sh
 git clone https://github.com/dcalisaya/llm-lan-server.git
@@ -72,10 +74,13 @@ no guarda tokens y no descarga nada por su cuenta.
 
 ## Uso
 
-Para decidir qué modelo probar y cómo medirlo, sigue la
+El flujo recomendado es: descubrir hardware y modelos, estimar viabilidad,
+medir solo cuando el servicio está verificado y operar por el proxy. Para
+decidir qué modelo probar y cómo medirlo, sigue la
 [guía para trabajar con un agente local o externo](docs/uso-con-agentes.md).
 
 ```sh
+make console-build   # compilar bin/llm-lan (Rust) antes de usar la consola
 make start     # arrancar un modelo configurado
 make smoke     # verificar salud, catálogo y chat JSON+SSE por el proxy
 make status    # estado de servicios, modelo y puertos
@@ -88,14 +93,16 @@ make status    # estado de servicios, modelo y puertos
 - Lab (diagnóstico local): `make lab` → `http://127.0.0.1:8090`.
 - Recomendaciones: `make recommend` (o `bin/llm-lan recommend --json`).
 
-Consola Rust (si `bin/llm-lan` está construido): `bin/llm-lan start
-<modelo>`, `status`, `restart`, `stop`, `doctor`, `models`. Para
-compilarla, ejecuta `make console-build`.
+Consola Rust: `bin/llm-lan start <modelo>`, `status`, `restart`, `stop`,
+`doctor`, `models`, `engines` y `benchmark`. Para compilarla, ejecuta
+`make console-build` (ver arriba). La consola clásica de texto y el Lab
+son alternativas sin interfaz gráfica obligatoria.
 
 El [workspace de Rust](rust/Cargo.toml) agrupa la consola y el proxy en
-`rust/console/` y el recomendador en `rust/recommender/`. Ambos comparten
-`rust/Cargo.lock` y `rust/target/`. Desde la raíz puedes compilar y probar los
-dos paquetes con un solo manifiesto.
+`rust/console/` y el recomendador en `rust/recommender/`. Python y Shell
+mantienen el respaldo del proxy, el Lab, el asistente y los launchers de
+motores opcionales. Ambos paquetes comparten `rust/Cargo.lock` y
+`rust/target/`.
 
 ```sh
 cargo build --locked --workspace --manifest-path rust/Cargo.toml
@@ -116,15 +123,15 @@ cargo test --locked --workspace --manifest-path rust/Cargo.toml
 
 ## Documentación
 
-- [Laboratorio de inferencia local](docs/laboratorio.md) — cómo comparar
-  distribuciones de pesos entre RAM y VRAM antes de iniciar el motor.
-- [Guía de operaciones](docs/operations.md) — motores, plataformas, proxy,
-  LAN, consola y recuperación.
-- [Visión de producto](docs/PRODUCT_VISION.md) — dirección y alcance.
-- [Hoja de ruta](docs/ROADMAP.md) — trabajo vigente y evidencia.
-- [ADRs](docs/adr/) — decisiones técnicas vigentes.
-- [Contrato de adaptadores](docs/adapter-contract.md) y
-  [esquemas del recomendador](docs/recommender-schema.md).
+Por necesidad de uso:
+
+- **Empezar:** esta guía y [operaciones](docs/operations.md#preparar).
+- **Operar:** [guía de operaciones](docs/operations.md) — motores, plataformas, proxy, LAN, consola y recuperación.
+- **Descubrir y decidir viabilidad:** [laboratorio](docs/laboratorio.md) y la sección de descubrimiento/viabilidad de [operaciones](docs/operations.md#descubrir-motores-sin-iniciarlos).
+- **Medir:** [laboratorio](docs/laboratorio.md#5-mide-recuperación-y-reutilización-de-contexto) y [uso con agentes](docs/uso-con-agentes.md#4-autoriza-una-medición-acotada).
+- **Trabajar con agentes:** [guía para agentes](docs/uso-con-agentes.md).
+- **Arquitectura y contratos:** [contrato de adaptadores](docs/adapter-contract.md), [esquemas del recomendador](docs/recommender-schema.md) y [ADRs](docs/adr/).
+- **Dirección y trabajo vigente:** [visión de producto](docs/PRODUCT_VISION.md) y [hoja de ruta](docs/ROADMAP.md).
 
 ## Contribuir
 

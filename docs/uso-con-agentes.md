@@ -135,8 +135,9 @@ En NVIDIA puedes repetir con `--device cuda` y revisar `estimate.gpu_resident`.
 
 ## 3. Elige qué motor merece una prueba
 
-Revisión del 1 de enero de 2027. Las versiones enlazadas identifican las
-referencias consultadas. Cada instalación debe confirmar su propia versión.
+La tabla siguiente lista **referencias externas** para investigar, no
+motores integrados ni validados en esta instalación. Cada instalación
+debe confirmar su propia versión y artefacto antes de medir.
 
 | Candidato | Qué comprobar antes de medir |
 | --- | --- |

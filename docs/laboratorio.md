@@ -21,16 +21,14 @@ repetir una tarea representativa cerca del límite que interesa.
 | Equipo | Prioridad del laboratorio | Qué verificar |
 | --- | --- | --- |
 | Apple Silicon con memoria unificada | Contexto largo con modelos de trabajo como Muse-Glimmer o NemoChonk | Memoria disponible, expertos residentes y lecturas de SSD, latencia inicial y presión sostenida |
-| NVIDIA con 16 GiB | Contexto largo con Muse-Glimmer o variantes de Qwen4 | VRAM libre, tipo de KV, distribución de expertos y capacidad de RAM |
-| Radeon RX 6600 XT | Exploratoria con un modelo pequeño como Qwen3 4B | Confirmar aceleración y controladores antes de invertir en pruebas largas |
-| Radeon RX 580 | Fuera de la validación prioritaria de agentes a 64–128K | Si ya existe una instalación funcional, documentar consumo y tiempo por tarea antes de dedicarle más recursos |
+| NVIDIA con 16 GiB | Contexto largo con modelos de trabajo | VRAM libre, tipo de KV, distribución de expertos y capacidad de RAM |
+| GPU AMD (por ejemplo Radeon) | Exploratoria con un modelo pequeño | Confirmar aceleración y controladores antes de invertir en pruebas largas |
 
-Estas prioridades son criterios de laboratorio. La RX 6600 XT y la RX 580
-no figuran en la [matriz de AMD para Linux](https://rocm.docs.amd.com/projects/install-on-linux/en/develop/reference/system-requirements.html)
-consultada el 1 de enero de 2027. [Vulkan en llama.cpp](https://github.com/ggml-org/llama.cpp/blob/master/docs/build.md)
-es una vía por verificar por separado. El perfil CUDA no evalúa Radeon.
-Cada tarjeta se considera individualmente. Sumar la VRAM de varias tarjetas
-presupondría una distribución que la edición comunidad no valida.
+Estas prioridades son criterios de laboratorio. El perfil CUDA no evalúa
+GPU AMD; la aceleración por Vulkan en llama.cpp es una vía por verificar
+por separado. Cada tarjeta se considera individualmente. Sumar la VRAM de
+varias tarjetas presupondría una distribución que la edición comunidad no
+valida.
 
 ## 1. Identifica la variante
 
@@ -245,8 +243,8 @@ entre sesiones.
 
 ### Ejemplo con expertos en archivos en Apple Silicon
 
-En un M4 Max de 36 GiB, Splash 1.9.3 cargó NemoChonk 95B-A7B UD-IQ2_XXS
-con DFlash2, KV INT8, una secuencia y ventana de 128K. Con 12G para
+En un equipo Apple Silicon con memoria unificada, Splash cargó un modelo
+con expertos en archivos, KV INT8, una secuencia y ventana de 128K. Con 12G para
 expertos, el motor avisó de presión y pausó el crecimiento tras calentar.
 Se reinició con 6G para expertos, equivalentes a 3525 ranuras de 14 336
 y 5542 MiB efectivos. El límite solicitado de 28G quedó en 27,1 GiB.
