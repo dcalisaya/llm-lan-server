@@ -542,18 +542,12 @@ def _read_server_env():
     Contains the resolved MODEL_NAME, MODEL_ALIAS, LLAMA_HOST and LLAMA_PORT so
     the exact active model can be restored. Returns {} when absent/unreadable.
     """
-    path = os.path.join(ROOT_DIR, "logs", "server.env")
-    result = {}
+    from src.server.envfile import read_env_file
+
     try:
-        with open(path) as f:
-            for line in f:
-                line = line.strip()
-                if "=" in line:
-                    key, value = line.split("=", 1)
-                    result[key.strip()] = value.strip()
+        return read_env_file(__import__("pathlib").Path(ROOT_DIR) / "logs" / "server.env")
     except OSError:
         return {}
-    return result
 
 
 def _backend_pid():

@@ -5,16 +5,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 
 source "$PROJECT_DIR/.venv/bin/activate" 2>/dev/null || true
-# Source .env without clobbering variables already set by the caller; empty
-# .env entries (e.g. LLAMA_N_CPU_MOE=) must not override an explicit value.
-if [ -f "$PROJECT_DIR/.env" ]; then
-    while IFS='=' read -r key value; do
-        [ -z "$key" ] && continue
-        [[ "$key" == \#* ]] && continue
-        [[ "${!key:+set}" == set ]] && continue
-        export "$key=$value"
-    done < "$PROJECT_DIR/.env"
-fi
+. "$PROJECT_DIR/scripts/load-env.sh"
+load_env_file "$PROJECT_DIR/.env"
 
 # Optional model key override. Without it, server.active_model is used.
 MODEL_NAME="${MODEL_NAME:-${LLAMA_MODEL_NAME:-${1:-}}}"

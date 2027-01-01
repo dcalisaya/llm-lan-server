@@ -28,6 +28,8 @@ Para la instalación completa con motor de inferencia usa `make setup` (`scripts
 
 `make setup-local` prepara el proxy y el registro sin compilar nada.
 
+Los launchers shell leen `.env` con un único lector (`scripts/load-env.sh::load_env_file`, que nunca ejecuta el archivo y no sobrescribe variables ya definidas y no vacías); los scripts Python usan `src/server/envfile.py::read_env_file`. La frontera Rust/Python y los criterios para retirar componentes Python están en [ADR-005](adr/005-python-retirement-and-canonical-readers.md).
+
 ## Plataformas admitidas
 
 | Plataforma | Ruta soportada en v1 | Política |
@@ -301,6 +303,7 @@ de hasta 64 MiB y transmiten SSE con `stream: true`.
 
 `make api` y `make api-bg` usan el ejecutable instalado. Si falta, usan
 Python. Para forzar la versión anterior usa `LLM_LAN_PROXY=python make api`.
+El proxy Python se retira solo cuando el Rust demuestre paridad en los cuatro motores ([ADR-005](adr/005-python-retirement-and-canonical-readers.md)).
 Para desarrollo con recarga automática usa `bash scripts/run-api.sh --reload`.
 Detén el proxy de `make api-bg` con `make stop-api`.
 

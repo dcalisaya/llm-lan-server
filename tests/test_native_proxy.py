@@ -168,7 +168,7 @@ def test_background_proxy_without_venv_or_registry(tmp_path):
     (tmp_path / "bin").mkdir()
     (tmp_path / "bin/llm-lan").symlink_to(BINARY)
     (tmp_path / "scripts").mkdir()
-    for name in ("listener-guard.sh", "port-guard.sh", "start-api.sh", "run-api.sh", "api-host-guard.sh", "stop-api.sh"):
+    for name in ("listener-guard.sh", "port-guard.sh", "load-env.sh", "start-api.sh", "run-api.sh", "api-host-guard.sh", "stop-api.sh"):
         shutil.copy(root / "scripts" / name, tmp_path / "scripts")
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

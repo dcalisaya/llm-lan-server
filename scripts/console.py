@@ -18,6 +18,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from src.server.envfile import read_env_file
 from src.server.files import usable_file
 from src.server.config import api_key as resolve_api_key, public_model_id
 from src.server.engine import resolve_engine
@@ -88,16 +89,6 @@ def configured_models(runtime: str = "llama.cpp") -> list[tuple[str, dict, bool]
             )
         )
     ]
-
-
-def read_env_file(path: Path) -> dict[str, str]:
-    values: dict[str, str] = {}
-    if path.exists():
-        for line in path.read_text().splitlines():
-            if "=" in line:
-                key, value = line.split("=", 1)
-                values[key] = value
-    return values
 
 
 def pid_running(name: str) -> tuple[bool, str]:

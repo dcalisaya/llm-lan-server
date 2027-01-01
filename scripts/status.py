@@ -14,21 +14,12 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from src.server.adapters import get_adapter
+from src.server.envfile import read_env_file
 from src.server.engine import resolve_engine
 from src.server.files import usable_file
 from src.server.config import api_key as resolve_api_key
 
 LOGS = ROOT / "logs"
-
-
-def read_env_file(path: Path) -> dict[str, str]:
-    values: dict[str, str] = {}
-    if path.exists():
-        for line in path.read_text().splitlines():
-            if "=" in line and not line.lstrip().startswith("#"):
-                key, value = line.split("=", 1)
-                values[key] = value
-    return values
 
 
 def http_json(url: str, api_key: str = "") -> dict | None:

@@ -20,9 +20,8 @@ if [ "$PROXY_ONLY" = true ] && [ "$FORCE_BUILD" = true ]; then
     exit 2
 fi
 
-if [ -f "$PROJECT_DIR/.env" ]; then
-    source "$PROJECT_DIR/.env"
-fi
+. "$PROJECT_DIR/scripts/load-env.sh"
+load_env_file "$PROJECT_DIR/.env"
 
 # The source baseline is independent of the prebuilt CUDA candidate.
 revision=fd36a77cf9f29abaabf0ab43dbd0667110077e15

@@ -8,16 +8,8 @@ cd "$PROJECT_DIR"
 if [[ $# -eq 0 && -x bin/llm-lan && ${LLM_LAN_PROXY:-rust} != python ]]; then
     exec bin/llm-lan proxy
 fi
-# Source .env without clobbering variables already set by the caller (same
-# rule as start-server.sh), so API_HOST/API_PORT overrides survive.
-if [ -f "$PROJECT_DIR/.env" ]; then
-    while IFS='=' read -r key value; do
-        [ -z "$key" ] && continue
-        [[ "$key" == \#* ]] && continue
-        [[ "${!key:+set}" == set ]] && continue
-        export "$key=$value"
-    done < "$PROJECT_DIR/.env"
-fi
+. "$PROJECT_DIR/scripts/load-env.sh"
+load_env_file "$PROJECT_DIR/.env"
 source "$SCRIPT_DIR/api-host-guard.sh"
 check_api_bind "${API_HOST:-127.0.0.1}" "${LLM_LAN_API_KEY:-${LIVETOKENS_API_KEY:-}}"
 

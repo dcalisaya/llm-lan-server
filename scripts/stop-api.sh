@@ -2,15 +2,8 @@
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-# Source .env without clobbering variables already set by the caller.
-if [ -f "$PROJECT_DIR/.env" ]; then
-    while IFS='=' read -r key value; do
-        [ -z "$key" ] && continue
-        [[ "$key" == \#* ]] && continue
-        [[ "${!key:+set}" == set ]] && continue
-        export "$key=$value"
-    done < "$PROJECT_DIR/.env"
-fi
+. "$PROJECT_DIR/scripts/load-env.sh"
+load_env_file "$PROJECT_DIR/.env"
 PID_FILE="$PROJECT_DIR/logs/api.pid"
 PORT="${API_PORT:-8082}"
 PID=""
