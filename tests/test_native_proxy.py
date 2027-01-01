@@ -197,3 +197,66 @@ def test_legacy_token_and_default_id(proxy):
     assert client.get("/v1/models").status_code == 401
     client.headers["authorization"] = "Bearer legacy"
     assert client.get("/v1/models").json()["data"][0]["id"] == "llm-lan-local"
+
+
+def test_node_bound_independent_services(tmp_path):
+    (tmp_path / "config").mkdir()
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / ".env").write_text("LLM_LAN_NODE=llm-lan-test\nLLM_LAN_API_KEY=test\n")
+    (tmp_path / "config/server.yaml").write_text("server: {}")
+    (tmp_path / "weights").write_bytes(b"x")
+    (tmp_path / "config/models.yaml").write_text(
+        "models:\n  first: {path: weights}\n  second: {path: weights}\n"
+    )
+    (tmp_path / "scripts/start-server.sh").write_text("""exec python3 -u - <<'PY'
+from http.server import HTTPServer, BaseHTTPRequestHandler
+import os, json
+class Engine(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(json.dumps({"status":"ok","model_alias":os.environ["MODEL_NAME"]}).encode())
+HTTPServer(("127.0.0.1",int(os.environ["LLAMA_PORT"])),Engine).serve_forever()
+PY
+""")
+    with socket.socket() as a, socket.socket() as b:
+        a.bind(("127.0.0.1", 0))
+        b.bind(("127.0.0.1", 0))
+        port = a.getsockname()[1]
+        env = {"PATH": os.environ["PATH"], "API_PORT": str(port),
+               "LLAMA_PORT": str(b.getsockname()[1])}
+
+    def cli(*args, ok=True):
+        result = subprocess.run([BINARY, *args], cwd=tmp_path, env=env,
+                                capture_output=True, text=True, timeout=15)
+        assert (result.returncode == 0) == ok, result.stderr
+        return result.stdout
+
+    assert cli("node").strip() == "llm-lan-test"
+    cli("proxy", "start", "--node", "llm-lan-test")
+    try:
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False) as client:
+            assert client.get("/v1/server").status_code == 401
+            client.headers["authorization"] = "Bearer test"
+            assert client.get("/v1/server").json()["node"] == "llm-lan-test"
+            assert client.get("/v1/models").json()["data"] == []
+            r = client.post("/v1/chat/completions", json={})
+            assert r.status_code == 503 and r.headers["retry-after"] == "2"
+            cli("model", "load", "first")
+            cli("stop", "--node", "llm-lan-other", ok=False)
+            cli("model", "switch", "missing", ok=False)
+            assert client.get("/runtime").json()["model"] == "first"
+            cli("model", "switch", "second")
+            assert client.get("/runtime").json()["model"] == "second"
+            cli("model", "unload")
+            assert client.get("/health").json()["backend"] == "down"
+            cli("model", "load", "first")
+            cli("proxy", "stop")
+            state = json.loads(cli("status", "--json"))["managed"]
+            assert state["ready"] and not state["proxy"] and state["model"] == "first"
+            cli("proxy", "start")
+            assert client.get("/health").json()["backend"] == "up"
+            cli("restart", "--node", "llm-lan-test")
+            assert client.get("/runtime").json()["model"] == "first"
+    finally:
+        cli("stop", "--node", "llm-lan-test")

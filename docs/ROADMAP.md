@@ -435,3 +435,33 @@ la compatibilidad con la clave anterior y el rechazo de paradas sin PID
 registrado. La identidad pública admite API_MODEL_ID para conservar los
 clientes existentes. Queda pendiente validar la selección del equipo desde
 varios clientes LAN y las paradas de motores que delegan el puerto a un hijo.
+
+### Identidad del nodo y control independiente · preguntas 3 y 4
+
+Una prueba automatizada en macOS y Linux cambió entre dos modelos simulados,
+rechazó un destino incorrecto y mantuvo el motor al detener el proxy. En Linux
+con CUDA se verificaron dos cargas de Muse-Glimmer con el mismo proxy y una
+respuesta final de 42 por JSON y SSE. Entre cargas, el proxy devolvió HTTP 503.
+Falta validar varios clientes LAN simultáneos, el cambio entre pesos reales
+distintos y el recorrido completo de instalación limpia hasta SERVICE_READY.
+
+### Próxima medición por rol · preguntas 1 y 2
+
+Comparar primero motores en el mismo equipo con los mismos pesos, cuantización,
+contexto, plantilla, parámetros de generación y concurrencia cuando sea posible.
+Si cambian los pesos o la plantilla, informar el resultado como combinación
+de modelo y motor. Registrar versiones, límites de memoria y errores. Ejecutar
+por el proxy una carga en frío y al menos cinco repeticiones en caliente por
+tarea, alternando el orden. Separar la espera en cola, el tiempo hasta el primer
+token visible, la duración total, los tokens por segundo y la memoria máxima.
+Marcar los datos no medibles como desconocidos.
+
+| Rol | Prueba propuesta | Criterio principal |
+|---|---|---|
+| Programación | Corregir fallos en proyectos de prueba aislados con tests ocultos | Tareas que pasan todas las pruebas sin regresiones |
+| Asistente | Responder preguntas sobre material proporcionado y seguir restricciones | Exactitud, fidelidad a las fuentes y cumplimiento de instrucciones |
+| Automatización HTTP | Extraer campos y elegir herramientas simuladas sin efectos externos | JSON válido, argumentos correctos y ausencia de acciones indebidas |
+
+Comparar calidad y tasa de errores antes de velocidad y consumo. Repetir con
+uno y varios clientes, registrar saturación y comprobar que las respuestas SSE
+terminan. No recomendar un ganador para un rol sin resultados comparables.

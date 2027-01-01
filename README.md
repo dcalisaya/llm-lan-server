@@ -47,6 +47,23 @@ Para uso en LAN, configura una IP explícita en `API_HOST` y una clave en
 `LIVETOKENS_API_KEY` sigue funcionando. Consulta la [guía del proxy](docs/operations.md#proxy-openai-en-rust)
 antes de cambiar el identificador público de un cliente existente.
 
+## Operación por nodo
+
+Asigna un nombre único en el archivo local `.env`, por ejemplo
+`LLM_LAN_NODE=llm-lan-gpu`. Consulta el destino con `bin/llm-lan node`.
+Para conservar el proxy al liberar memoria, usa estos comandos desde ese equipo.
+
+```sh
+bin/llm-lan proxy start --node llm-lan-gpu
+bin/llm-lan model load NOMBRE_DEL_MODELO --node llm-lan-gpu
+bin/llm-lan model unload --node llm-lan-gpu
+bin/llm-lan proxy stop --node llm-lan-gpu
+```
+
+Sustituye `NOMBRE_DEL_MODELO` por una entrada disponible de `bin/llm-lan models`.
+La opción `--node` verifica el destino local. Para entrar en otro equipo usa SSH.
+Consulta la [operación independiente del proxy y el motor](docs/operations.md#identidad-del-nodo-y-control-independiente).
+
 ## Inicio rápido
 
 Requisitos: Git, Make, Python 3.10 o posterior y Rust/Cargo 1.70 o posterior

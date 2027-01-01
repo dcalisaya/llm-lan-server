@@ -17,10 +17,16 @@ use std::{
     sync::Arc,
     time::{Duration, Instant, SystemTime},
 };
+use std::{
+    io::{Read, Write},
+    sync::atomic::{AtomicBool, Ordering},
+};
 use subtle::ConstantTimeEq;
 use tokio::sync::Mutex;
 
 struct Proxy {
+    node: Option<String>,
+    gate: Option<Arc<AtomicBool>>,
     client: reqwest::Client,
     base: String,
     public: String,
@@ -53,7 +59,7 @@ fn address(host: &str, port: &str) -> io::Result<SocketAddr> {
     Ok(SocketAddr::new(ip, port))
 }
 #[tokio::main(flavor = "current_thread")]
-pub async fn run() -> io::Result<()> {
+pub async fn run(managed: bool) -> io::Result<()> {
     let file = match fs::read_to_string(".env") {
         Ok(f) => f,
         Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
@@ -118,7 +124,10 @@ pub async fn run() -> io::Result<()> {
         .read_timeout(Duration::from_secs(600))
         .build()
         .map_err(io::Error::other)?;
+    let gate = managed.then(|| Arc::new(AtomicBool::new(false)));
     let state = Arc::new(Proxy {
+        node: crate::services::node()?,
+        gate: gate.clone(),
         client,
         base: format!("http://{backend}"),
         public,
@@ -130,6 +139,7 @@ pub async fn run() -> io::Result<()> {
     });
     let app = Router::new()
         .route("/health", get(health))
+        .route("/v1/server", get(server_info))
         .route("/runtime", get(runtime))
         .route("/v1/models", get(models_view))
         .route("/v1/completions", post(completion))
@@ -138,7 +148,19 @@ pub async fn run() -> io::Result<()> {
         .layer(middleware::from_fn_with_state(state.clone(), authorize))
         .with_state(state);
     let listener = tokio::net::TcpListener::bind(api).await?;
-    println!("Proxy Rust · http://{api}/v1");
+    if let Some(flag) = gate {
+        std::thread::spawn(move || {
+            let mut byte = [0];
+            while io::stdin().read_exact(&mut byte).is_ok() {
+                flag.store(byte[0] == 1, Ordering::Release)
+            }
+            // Losing the private supervisor pipe revokes this managed listener.
+            std::process::exit(0)
+        });
+        writeln!(io::stdout(), "OK")?;
+    } else {
+        println!("Proxy Rust · http://{api}/v1");
+    }
     axum::serve(listener, app).await
 }
 
@@ -166,6 +188,26 @@ async fn authorize(State(p): State<Shared>, req: Request, next: Next) -> Respons
             "authentication_error",
             "invalid_api_key",
         );
+    }
+    if p.gate.as_ref().is_some_and(|g| !g.load(Ordering::Acquire)) {
+        match req.uri().path() {
+            "/health" => {
+                return Json(json!({"status":"degraded","backend":"down"})).into_response()
+            }
+            "/v1/server" => return server_info(State(p)).await.into_response(),
+            "/v1/models" => return Json(json!({"object":"list","data":[]})).into_response(),
+            _ => {
+                let mut out = error(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "Inference engine unavailable.",
+                    "api_error",
+                    "engine_unavailable",
+                );
+                out.headers_mut()
+                    .insert("retry-after", "2".parse().unwrap());
+                return out;
+            }
+        }
     }
     next.run(req).await
 }
@@ -196,7 +238,9 @@ impl Proxy {
     }
     async fn normalize(&self, body: &mut Value) {
         let mut cache = self.cache.lock().await;
-        if !matches!(&*cache,Some((at,_)) if at.elapsed()<Duration::from_secs(2)) {
+        if self.gate.is_some()
+            || !matches!(&*cache,Some((at,_)) if at.elapsed()<Duration::from_secs(2))
+        {
             let Some(v) = self.get("/v1/models").await else {
                 return;
             };
@@ -213,6 +257,15 @@ impl Proxy {
             }
         }
     }
+}
+async fn server_info(State(p): State<Shared>) -> Json<Value> {
+    let up = match &p.gate {
+        Some(g) => g.load(Ordering::Acquire),
+        None => health(State(p.clone())).await.0["backend"] == "up",
+    };
+    Json(
+        json!({"schema_version":1,"node":p.node,"public_model":p.public,"backend":if up{"up"}else{"down"}}),
+    )
 }
 async fn health(State(p): State<Shared>) -> Json<Value> {
     let up = p

@@ -134,6 +134,12 @@ fn proxy() -> (String, Option<String>) {
     )
 }
 pub fn health(addr: SocketAddr) -> Option<String> {
+    Some(probe(addr)?["backend"].as_str()?.into())
+}
+pub fn backend_ready(port: u16) -> bool {
+    probe(([127, 0, 0, 1], port).into()).is_some_and(|v| v["status"] == "ok")
+}
+fn probe(addr: SocketAddr) -> Option<serde_json::Value> {
     if !addr.ip().is_loopback() {
         return None;
     }
@@ -153,14 +159,18 @@ pub fn health(addr: SocketAddr) -> Option<String> {
         return None;
     }
     let data: serde_json::Value = serde_json::from_str(body).ok()?;
-    Some(data["backend"].as_str()?.into())
+    Some(data)
 }
 pub fn snapshot() -> super::Snapshot {
     let managed = crate::services::current();
     let (endpoint, status) = if let Some(p) = &managed {
         (
-            format!("http://127.0.0.1:{}/v1", p.api),
-            health(([127, 0, 0, 1], p.api).into()),
+            format!("http://{}/v1", p.endpoint()),
+            if p.proxy {
+                Some(if p.ready { "up" } else { "down" }.into())
+            } else {
+                None
+            },
         )
     } else {
         proxy()
@@ -171,7 +181,7 @@ pub fn snapshot() -> super::Snapshot {
         _ => "sin verificar",
     };
     let model = if let Some(p) = managed {
-        Some(p.model)
+        p.model
     } else if status.as_deref() == Some("up") {
         fs::read_to_string("logs/server.env")
             .ok()

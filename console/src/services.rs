@@ -23,7 +23,11 @@ const STEP: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Plan {
-    pub model: String,
+    pub model: Option<String>,
+    pub node: Option<String>,
+    pub proxy: bool,
+    pub ready: bool,
+    pub host: std::net::IpAddr,
     backend: u16,
     pub api: u16,
 }
@@ -42,24 +46,41 @@ fn candidates() -> io::Result<Vec<String>> {
         .map(|m| m.name)
         .collect())
 }
+pub fn node() -> io::Result<Option<String>> {
+    let file = match fs::read_to_string(".env") {
+        Ok(v) => v,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(e),
+    };
+    let value = local::setting(&file, "LLM_LAN_NODE").filter(|s| !s.is_empty());
+    if value.as_ref().is_some_and(|s| {
+        s.len() > 63
+            || !s.starts_with("llm-lan-")
+            || s.ends_with('-')
+            || !s
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    }) {
+        return Err(io::Error::other(
+            "LLM_LAN_NODE debe usar llm-lan- seguido de letras minúsculas, números o guiones",
+        ));
+    }
+    Ok(value)
+}
+fn select(model: Option<String>) -> io::Result<String> {
+    let names = candidates()?;
+    match model {
+        Some(name) if names.contains(&name) => Ok(name),
+        None if names.len() == 1 => Ok(names[0].clone()),
+        _ => Err(io::Error::other(
+            "Indica un modelo llama.cpp disponible. Consulta llm-lan models.",
+        )),
+    }
+}
 impl Plan {
-    fn new(model: Option<String>) -> io::Result<Self> {
-        let names = candidates()?;
-        let model = match model {
-            Some(name) if names.contains(&name) => name,
-            Some(_) => {
-                return Err(io::Error::other(
-                    "Modelo llama.cpp no disponible. Consulta llm-lan models.",
-                ))
-            }
-            None if names.len() == 1 => names[0].clone(),
-            _ => {
-                return Err(io::Error::other(
-                    "Indica un modelo disponible: llm-lan start <modelo>",
-                ))
-            }
-        };
+    fn new() -> io::Result<Self> {
         let file = fs::read_to_string(".env").unwrap_or_default();
+        let host = std::net::Ipv4Addr::LOCALHOST.into();
         let config: serde_yaml_ng::Value =
             serde_yaml_ng::from_reader(File::open("config/server.yaml")?)
                 .map_err(|_| io::Error::other("Revisa config/server.yaml"))?;
@@ -76,40 +97,73 @@ impl Plan {
             port(&raw)
         };
         Ok(Self {
-            model,
+            model: None,
+            node: node()?,
+            proxy: false,
+            ready: false,
+            host,
             backend: resolve("LLAMA_PORT", "port", 8080)?,
             api: resolve("API_PORT", "api_port", 8082)?,
         })
     }
-    fn check(&self) -> io::Result<()> {
-        if self.backend == self.api {
+    fn check(&self, proxy: bool) -> io::Result<()> {
+        if self.api == self.backend {
             return Err(io::Error::other(
                 "El motor y el proxy deben usar puertos distintos",
             ));
         }
-        for p in [self.backend, self.api] {
-            TcpListener::bind(("127.0.0.1", p)).map_err(|_| {
-                io::Error::other(format!(
-                    "Puerto {p} ocupado o no disponible. No se detuvo ningún servicio."
-                ))
-            })?;
-        }
+        let addr = if proxy {
+            self.endpoint()
+        } else {
+            ([127, 0, 0, 1], self.backend).into()
+        };
+        TcpListener::bind(addr).map_err(|_| {
+            io::Error::other(format!(
+                "Dirección {addr} ocupada o no disponible. No se detuvo ningún servicio."
+            ))
+        })?;
         Ok(())
     }
-    fn launch(&self, mut command: Command, log: &str) -> io::Result<Owned> {
+    pub fn endpoint(&self) -> std::net::SocketAddr {
+        (self.host, self.api).into()
+    }
+    fn launch(&self, model: Option<&str>) -> io::Result<Owned> {
+        let (mut cmd, log) = if let Some(name) = model {
+            let mut cmd = Command::new("bash");
+            cmd.arg("scripts/start-server.sh")
+                .env("MODEL_NAME", name)
+                .stdin(Stdio::null());
+            (cmd, "logs/server.log")
+        } else {
+            let mut cmd = Command::new(env::current_exe()?);
+            cmd.arg("__proxy").stdin(Stdio::piped());
+            (cmd, "logs/api.log")
+        };
         let file = OpenOptions::new().append(true).create(true).open(log)?;
-        let child = command
-            .env("LLAMA_HOST", "127.0.0.1")
-            .env("API_HOST", "127.0.0.1")
-            .env("LLAMA_PORT", self.backend.to_string())
-            .env("API_PORT", self.api.to_string())
-            .env("MODEL_NAME", &self.model)
-            .env("DRY_RUN", "false")
-            .stdin(Stdio::null())
-            .stdout(file.try_clone()?)
-            .stderr(file)
-            .spawn()?;
-        Ok(Owned(child))
+        let mut child = Owned(
+            cmd.env("LLAMA_HOST", "127.0.0.1")
+                .env("API_HOST", self.host.to_string())
+                .env("LLAMA_PORT", self.backend.to_string())
+                .env("API_PORT", self.api.to_string())
+                .env("DRY_RUN", "false")
+                .stdout(if model.is_none() {
+                    Stdio::piped()
+                } else {
+                    file.try_clone()?.into()
+                })
+                .stderr(file)
+                .spawn()?,
+        );
+        if model.is_none() {
+            let mut line = String::new();
+            BufReader::new(child.0.stdout.take().unwrap()).read_line(&mut line)?;
+            if line.trim() != "OK" {
+                return Err(io::Error::other(
+                    "No se inició el proxy. Revisa logs/api.log",
+                ));
+            }
+        }
+        Ok(child)
     }
 }
 
@@ -139,98 +193,237 @@ impl Drop for Control {
         let _ = fs::remove_file(SOCKET);
     }
 }
+#[derive(Serialize, Deserialize, Clone)]
+enum Action {
+    Start(String),
+    ProxyStart(bool),
+    ProxyStop,
+    Load(String),
+    Switch(String),
+    Unload,
+    Stop,
+    Restart,
+    Status,
+}
+#[derive(Serialize, Deserialize)]
+struct Request {
+    node: Option<String>,
+    action: Action,
+}
+struct Session {
+    plan: Plan,
+    engine: Option<Owned>,
+    proxy: Option<Owned>,
+    deadline: Option<Instant>,
+}
+impl Session {
+    fn sync(&mut self) {
+        if let Some(p) = &mut self.proxy {
+            if p.0
+                .stdin
+                .as_mut()
+                .unwrap()
+                .write_all(&[u8::from(self.plan.ready)])
+                .is_err()
+            {
+                self.proxy = None;
+                self.plan.proxy = false;
+            }
+        }
+    }
+    fn unload(&mut self) {
+        self.plan.ready = false;
+        self.plan.model = None;
+        self.deadline = None;
+        self.sync();
+        self.engine = None;
+    }
+    fn proxy(&mut self, lan: bool) -> io::Result<()> {
+        if self.proxy.is_some() {
+            if lan && self.plan.host.is_loopback() {
+                return Err(io::Error::other(
+                    "Detén primero el proxy local con proxy stop",
+                ));
+            }
+            return Ok(());
+        }
+        self.plan.host = if lan {
+            let file = fs::read_to_string(".env").unwrap_or_default();
+            env::var("API_HOST")
+                .ok()
+                .or_else(|| local::setting(&file, "API_HOST"))
+                .and_then(|s| s.parse::<std::net::IpAddr>().ok())
+                .filter(|ip| !ip.is_unspecified() && !ip.is_loopback())
+                .ok_or_else(|| {
+                    io::Error::other("Configura API_HOST con la IP concreta de la interfaz LAN")
+                })?
+        } else {
+            std::net::Ipv4Addr::LOCALHOST.into()
+        };
+        self.plan.check(true)?;
+        self.proxy = Some(self.plan.launch(None)?);
+        self.plan.proxy = true;
+        self.sync();
+        Ok(())
+    }
+    fn load(&mut self, name: String) -> io::Result<()> {
+        self.plan.check(false)?;
+        self.engine = Some(self.plan.launch(Some(&name))?);
+        self.plan.model = Some(name);
+        self.deadline = Some(Instant::now() + Duration::from_secs(120));
+        Ok(())
+    }
+    fn apply(&mut self, r: Request) -> io::Result<()> {
+        if r.node != self.plan.node {
+            return Err(io::Error::other(
+                "El nodo de la sesión no coincide. Operación rechazada.",
+            ));
+        }
+        match r.action {
+            Action::Status => (),
+            Action::Stop => {
+                self.proxy = None;
+                self.plan.proxy = false;
+                self.unload();
+            }
+            Action::ProxyStart(lan) => self.proxy(lan)?,
+            Action::ProxyStop => {
+                self.proxy = None;
+                self.plan.proxy = false;
+            }
+            Action::Unload => self.unload(),
+            Action::Load(ref name) | Action::Start(ref name) => {
+                let both = matches!(r.action, Action::Start(_));
+                let name = name.clone();
+                if let Some(running) = &self.plan.model {
+                    if running != &name {
+                        return Err(io::Error::other(
+                            "Hay otro modelo activo. Usa model switch.",
+                        ));
+                    }
+                } else {
+                    self.plan.check(false)?
+                }
+                if both {
+                    self.proxy(false)?
+                }
+                if self.engine.is_none() {
+                    self.load(name)?
+                }
+            }
+            Action::Switch(_) | Action::Restart => {
+                let name = match r.action {
+                    Action::Switch(name) => name,
+                    _ => self
+                        .plan
+                        .model
+                        .clone()
+                        .ok_or_else(|| io::Error::other("Sin motor para reiniciar"))?,
+                };
+                let name = select(Some(name))?;
+                self.unload();
+                self.load(name)?
+            }
+        }
+        Ok(())
+    }
+    fn tick(&mut self) -> io::Result<()> {
+        if let Some(p) = &mut self.proxy {
+            if p.0.try_wait()?.is_some() {
+                self.proxy = None;
+                self.plan.proxy = false;
+            }
+        }
+        if let Some(e) = &mut self.engine {
+            if e.0.try_wait()?.is_some() || self.deadline.is_some_and(|t| Instant::now() > t) {
+                self.unload()
+            } else if !self.plan.ready && local::backend_ready(self.plan.backend) {
+                self.plan.ready = true;
+                self.deadline = None;
+                self.sync()
+            }
+        }
+        Ok(())
+    }
+}
 fn supervise(plan: Plan) -> io::Result<()> {
     let lock = File::create("logs/.control/lock")?;
     lock.try_lock()
-        .map_err(|_| io::Error::other("Ya hay una sesión administrada en este directorio"))?;
-    plan.check()?;
+        .map_err(|_| io::Error::other("Ya hay una sesión administrada"))?;
     if Path::new(SOCKET).exists() {
-        fs::remove_file(SOCKET)?;
+        fs::remove_file(SOCKET)?
     }
     let control = Control(UnixListener::bind(SOCKET)?);
     control.0.set_nonblocking(true)?;
-    let mut engine = Command::new("bash");
-    engine.arg("scripts/start-server.sh");
-    let mut backend = plan.launch(engine, "logs/server.log")?;
-    let mut proxy = Command::new(env::current_exe()?);
-    proxy.arg("proxy");
-    let mut api = plan.launch(proxy, "logs/api.log")?;
-    let deadline = Instant::now() + Duration::from_secs(120);
-    let mut ready = false;
+    let mut session = Session {
+        plan,
+        engine: None,
+        proxy: None,
+        deadline: None,
+    };
+    writeln!(io::stdout(), "OK")?;
+    let idle = Instant::now() + Duration::from_secs(5);
+    let mut used = false;
     loop {
-        if backend.0.try_wait()?.is_some() || api.0.try_wait()?.is_some() {
-            return Err(io::Error::other(
-                "El servicio terminó. Revisa logs/server.log y logs/api.log.",
-            ));
-        }
+        session.tick()?;
         match control.0.accept() {
-            Ok((mut stream, _)) => {
+            Ok((stream, _)) => {
                 stream.set_read_timeout(Some(Duration::from_millis(500)))?;
-                let mut request = [0];
-                if stream.read_exact(&mut request).is_ok() {
-                    match request[0] {
-                        b'?' => {
-                            let _ = serde_json::to_writer(&stream, &plan);
-                        }
-                        b'X' => {
-                            drop(api);
-                            drop(backend);
-                            drop(control);
-                            drop(lock);
-                            stream.write_all(b"ok")?;
-                            return Ok(());
-                        }
-                        _ => (),
-                    }
+                stream.set_write_timeout(Some(Duration::from_secs(1)))?;
+                let mut line = String::new();
+                if BufReader::new((&stream).take(8192))
+                    .read_line(&mut line)
+                    .is_err()
+                {
+                    continue;
                 }
+                let Ok(req) = serde_json::from_str::<Request>(&line) else {
+                    continue;
+                };
+                used = true;
+                let result = session
+                    .apply(req)
+                    .map(|_| &session.plan)
+                    .map_err(|e| e.to_string());
+                let done = session.engine.is_none() && session.proxy.is_none();
+                if done {
+                    drop(control);
+                    drop(lock);
+                    let _ = serde_json::to_writer(&stream, &result);
+                    return Ok(());
+                }
+                let _ = serde_json::to_writer(&stream, &result);
             }
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => (),
             Err(e) => return Err(e),
         }
-        if !ready {
-            if Instant::now() > deadline {
-                return Err(io::Error::other("Tiempo de inicio agotado"));
-            }
-            if local::health(([127, 0, 0, 1], plan.api).into()).as_deref() == Some("up") {
-                writeln!(io::stdout(), "OK")?;
-                ready = true;
-            }
+        if session.engine.is_none() && session.proxy.is_none() && (used || Instant::now() > idle) {
+            return Ok(());
         }
-        sleep(STEP)
+        sleep(Duration::from_millis(30))
     }
 }
-
-fn connection() -> io::Result<UnixStream> {
-    let stream = UnixStream::connect(SOCKET)?;
-    stream.set_read_timeout(Some(Duration::from_secs(2)))?;
-    Ok(stream)
+fn send(mut stream: UnixStream, request: &Request) -> io::Result<Plan> {
+    stream.set_read_timeout(Some(Duration::from_secs(15)))?;
+    serde_json::to_writer(&stream, request)?;
+    stream.write_all(b"\n")?;
+    serde_json::from_reader::<_, Result<Plan, String>>(stream.take(8192))?.map_err(io::Error::other)
 }
 pub fn current() -> Option<Plan> {
-    let mut s = connection().ok()?;
-    s.write_all(b"?").ok()?;
-    serde_json::from_reader(s.take(8192)).ok()
+    send(
+        UnixStream::connect(SOCKET).ok()?,
+        &Request {
+            node: node().ok()?,
+            action: Action::Status,
+        },
+    )
+    .ok()
 }
-fn stop() -> io::Result<()> {
-    let mut s = connection().map_err(|_| {
-        io::Error::other("No hay una sesión Rust controlable. No se detuvo ningún proceso.")
-    })?;
-    s.set_read_timeout(Some(Duration::from_secs(15)))?;
-    s.write_all(b"X")?;
-    let mut response = [0; 2];
-    s.read_exact(&mut response)?;
-    if &response != b"ok" {
-        return Err(io::Error::other("Parada no confirmada"));
-    }
-    println!("Motor y proxy detenidos.");
-    Ok(())
-}
-fn start(plan: Plan) -> io::Result<()> {
-    plan.check()?;
+fn spawn(plan: Plan) -> io::Result<UnixStream> {
     fs::DirBuilder::new()
         .recursive(true)
         .mode(0o700)
         .create(DIR)?;
-    println!("Iniciando {} en loopback…", plan.model);
     let mut child = Command::new(env::current_exe()?)
         .arg("__serve")
         .arg(serde_json::to_string(&plan)?)
@@ -248,48 +441,126 @@ fn start(plan: Plan) -> io::Result<()> {
     BufReader::new(child.stdout.take().unwrap()).read_line(&mut line)?;
     if line.trim() != "OK" {
         let _ = child.wait();
-        return Err(io::Error::other(
-            "Inicio fallido. Revisa logs/supervisor.log, logs/server.log y logs/api.log.",
-        ));
+        return Err(io::Error::other("Revisa logs/supervisor.log"));
     }
-    println!("Proxy conectado · http://127.0.0.1:{}/v1", plan.api);
+    UnixStream::connect(SOCKET)
+}
+fn run(action: Action) -> io::Result<()> {
+    let expected = node()?;
+    let stream = match UnixStream::connect(SOCKET) {
+        Ok(s) => s,
+        Err(e)
+            if matches!(
+                e.kind(),
+                io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused
+            ) && matches!(
+                action,
+                Action::Start(_) | Action::Load(_) | Action::ProxyStart(_)
+            ) =>
+        {
+            spawn(Plan::new()?)?
+        }
+        Err(_) => return Err(io::Error::other("No hay una sesión Rust controlable.")),
+    };
+    let wait = matches!(
+        action,
+        Action::Start(_) | Action::Load(_) | Action::Switch(_) | Action::Restart
+    );
+    let needs_proxy = matches!(action, Action::Start(_) | Action::ProxyStart(_));
+    let mut plan = send(
+        stream,
+        &Request {
+            node: expected,
+            action,
+        },
+    )?;
+    let deadline = Instant::now() + Duration::from_secs(125);
+    while wait && !plan.ready {
+        if plan.model.is_none() || Instant::now() > deadline {
+            return Err(io::Error::other(
+                "Motor no disponible. Revisa logs/server.log",
+            ));
+        }
+        sleep(STEP);
+        plan = current()
+            .ok_or_else(|| io::Error::other("El motor terminó. Revisa logs/server.log"))?;
+    }
+    if needs_proxy && !plan.proxy {
+        return Err(io::Error::other("El proxy terminó. Revisa logs/api.log"));
+    }
+    summary(&plan);
     Ok(())
 }
-
+fn summary(p: &Plan) {
+    println!(
+        "Nodo {} · proxy {} · motor {}",
+        p.node.as_deref().unwrap_or("sin configurar"),
+        if p.proxy {
+            format!("http://{}/v1", p.endpoint())
+        } else {
+            "detenido".into()
+        },
+        p.model.as_deref().unwrap_or("detenido")
+    );
+}
 pub fn execute(action: &str, args: &[String]) -> io::Result<()> {
-    match (action, args) {
-        ("__serve", [raw]) => supervise(serde_json::from_str(raw)?),
-        ("start", []) | ("start", [_]) => start(Plan::new(args.first().cloned())?),
-        ("stop", []) => stop(),
-        ("restart", []) => {
-            let plan =
-                current().ok_or_else(|| io::Error::other("No hay sesión Rust que reiniciar"))?;
-            if !candidates()?.contains(&plan.model) {
+    if let ("__serve", [raw]) = (action, args) {
+        return supervise(serde_json::from_str(raw)?);
+    }
+    let identity = node()?;
+    let args = match args {
+        [rest @ .., flag, id] if flag == "--node" => {
+            if identity.as_ref() != Some(id) {
                 return Err(io::Error::other(
-                    "Modelo no disponible. Se conserva la sesión.",
+                    "Nodo incorrecto o sin configurar. Operación rechazada.",
                 ));
             }
-            stop()?;
-            start(plan)
+            rest
         }
+        _ => args,
+    };
+    match (action, args) {
+        ("node", []) => {
+            println!(
+                "{}",
+                identity
+                    .as_deref()
+                    .unwrap_or("Sin configurar. Define LLM_LAN_NODE en .env")
+            );
+            Ok(())
+        }
+        ("start", []) | ("start", [_]) => run(Action::Start(select(args.first().cloned())?)),
+        ("stop", []) => run(Action::Stop),
+        ("restart", []) => run(Action::Restart),
+        ("proxy", [cmd]) if cmd == "start" => run(Action::ProxyStart(false)),
+        ("proxy", [cmd, flag]) if cmd == "start" && flag == "--lan" => {
+            run(Action::ProxyStart(true))
+        }
+        ("proxy", [cmd]) if cmd == "stop" => run(Action::ProxyStop),
+        ("model", [cmd, name]) if cmd == "load" => {
+            run(Action::Load(select(Some(name.clone()))?))
+        }
+        ("model", [cmd, name]) if cmd == "switch" => run(Action::Switch(name.clone())),
+        ("model", [cmd]) if cmd == "unload" => run(Action::Unload),
+        ("proxy", [cmd]) if cmd == "status" => execute("status", &[]),
         ("status", []) | ("status", [_]) if args.is_empty() || args[0] == "--json" => {
-            let view = local::snapshot();
             let managed = current();
             if !args.is_empty() {
                 println!(
                     "{}",
-                    serde_json::json!({"schema_version":1,"services":view,"managed":managed})
-                );
+                    serde_json::json!({"schema_version":2,"node":identity,"services":local::snapshot(),"managed":managed})
+                )
+            } else if let Some(p) = managed {
+                summary(&p)
             } else {
+                let view = local::snapshot();
                 println!(
-                    "{} · proxy {} · motor {}",
-                    view.endpoint, view.proxy, view.backend
-                );
-                if let Some(p) = managed {
-                    println!("Sesión Rust · {}", p.model)
-                } else {
-                    println!("Sin sesión administrada por Rust.")
-                }
+                    "Nodo {} · {} · proxy {} · motor {} · sin sesión Rust",
+                    identity.as_deref().unwrap_or("sin configurar"),
+                    view.endpoint,
+                    view.proxy,
+                    view.backend
+                )
             }
             Ok(())
         }
@@ -310,12 +581,45 @@ pub fn execute(action: &str, args: &[String]) -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Uso: llm-lan start [modelo] | stop | restart | status | engines",
+            "Uso: llm-lan start [modelo] | stop | restart | status | node | proxy start [--lan] | proxy stop | model load/switch <modelo> | model unload | engines [--node nombre]",
         )),
     }
 }
 
+pub fn menu() -> io::Result<()> {
+    execute("status", &[])?;
+    println!(
+        "1. Iniciar proxy local   2. Detener proxy
+3. Cargar modelo         4. Liberar modelo
+5. Cambiar modelo        0. Volver"
+    );
+    let mut line = String::new();
+    io::stdin().read_line(&mut line)?;
+    match line.trim() {
+        "1" => run(Action::ProxyStart(false)),
+        "2" | "4" => {
+            let action = if line.trim() == "2" {
+                Action::ProxyStop
+            } else {
+                Action::Unload
+            };
+            println!("¿Confirmas la interrupción de las solicitudes activas? [s/N]");
+            line.clear();
+            io::stdin().read_line(&mut line)?;
+            if line.trim().eq_ignore_ascii_case("s") {
+                run(action)?
+            }
+            Ok(())
+        }
+        "3" => choose(Action::Load),
+        "5" => choose(Action::Switch),
+        _ => Ok(()),
+    }
+}
 pub fn guided() -> io::Result<()> {
+    choose(Action::Start)
+}
+fn choose(action: fn(String) -> Action) -> io::Result<()> {
     let names = candidates()?;
     if names.is_empty() {
         return Err(io::Error::other(
@@ -338,5 +642,5 @@ pub fn guided() -> io::Result<()> {
     let name = names
         .get(index.wrapping_sub(1))
         .ok_or_else(|| io::Error::other("Selección inválida"))?;
-    start(Plan::new(Some(name.clone()))?)
+    run(action(name.clone()))
 }

@@ -42,8 +42,8 @@ const MENU: [(&str, &str, &str); 9] = [
     ),
     (
         "proxy",
-        "Proxy local",
-        "Inicia el proxy configurado o comprueba su conexión con el motor.",
+        "Proxy y motor",
+        "Controla el proxy y el modelo por separado en la sesión Rust.",
     ),
     (
         "engines",
@@ -136,10 +136,17 @@ impl App {
         .areas(area);
         f.render_widget(
             Paragraph::new(
-                " LLM LAN Server  /  Operación local "
-                    .black()
-                    .on_cyan()
-                    .bold(),
+                format!(
+                    " LLM LAN Server  /  {} ",
+                    services::node()
+                        .ok()
+                        .flatten()
+                        .as_deref()
+                        .unwrap_or("local")
+                )
+                .black()
+                .on_cyan()
+                .bold(),
             ),
             title,
         );
@@ -245,8 +252,8 @@ impl App {
 fn main() -> io::Result<()> {
     let mut args = std::env::args().skip(1);
     if let Some(command) = args.next() {
-        if command == "proxy" && args.len() == 0 {
-            return proxy::run();
+        if (command == "proxy" || command == "__proxy") && args.len() == 0 {
+            return proxy::run(command == "__proxy");
         }
         if command == "recommend" {
             return llm_lan_server_recommend::run(args.collect(), false).map_err(io::Error::other);
@@ -254,7 +261,15 @@ fn main() -> io::Result<()> {
         let options: Vec<_> = args.collect();
         if matches!(
             command.as_str(),
-            "start" | "stop" | "status" | "restart" | "engines" | "__serve"
+            "start"
+                | "stop"
+                | "status"
+                | "restart"
+                | "engines"
+                | "proxy"
+                | "node"
+                | "model"
+                | "__serve"
         ) {
             return services::execute(&command, &options);
         }
@@ -269,7 +284,7 @@ fn main() -> io::Result<()> {
             }
         }
         return Err(io::Error::other(
-            "Uso: llm-lan [proxy|start [modelo]|stop|restart|status|engines|doctor|models|recommend] [--json]",
+            "Uso: llm-lan [node|proxy [start|stop|status]|model load|switch|unload|start [modelo]|stop|restart|status|engines|doctor|models|recommend] [--json]",
         ));
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -292,6 +307,10 @@ fn main() -> io::Result<()> {
                     }
                 } else if action == "stop" || action == "status" {
                     if let Err(e) = services::execute(action, &[]) {
+                        eprintln!("{e}")
+                    }
+                } else if action == "proxy" {
+                    if let Err(e) = services::menu() {
                         eprintln!("{e}")
                     }
                 } else if action == "models" {

@@ -223,7 +223,7 @@ Abre `make console`. La opción 1 muestra modelos disponibles y elige un context
 
 En una terminal interactiva de al menos 38 columnas y 15 filas, usa las flechas, j/k o los números para seleccionar y Enter para abrir. A partir de 73 columnas se muestra también el inventario. Pulsa r para actualizar y q para salir sin apagar los servicios. Detener requiere confirmar con s. El panel se actualiza al volver de cada acción. No consulta versiones externas al abrir.
 
-En Ratatui, la opción 5 lee los archivos del registro y la 9 muestra el diagnóstico y las recomendaciones desde Rust. Las opciones 1 a 3 usan el supervisor Rust. Las acciones avanzadas siguen usando el controlador Python.
+En Ratatui, la opción 5 lee los archivos del registro y la 9 muestra el diagnóstico y las recomendaciones desde Rust. Las opciones 1 a 3 y la 6 usan el supervisor Rust. La 6 permite operar el proxy y el motor por separado. Las acciones avanzadas siguen usando el controlador Python.
 
 Desde la raíz del proyecto puedes ejecutar lo siguiente.
 
@@ -236,9 +236,9 @@ bin/llm-lan restart
 bin/llm-lan stop
 ```
 
-Sustituye `NOMBRE_DEL_MODELO` por un nombre disponible de llama.cpp. Puedes omitirlo si solo hay uno. El supervisor escucha en loopback y controla únicamente sus propios procesos en este directorio. Si un puerto está ocupado, el inicio falla sin detener el servicio existente. Puedes elegir otros puertos con `LLAMA_PORT=18080 API_PORT=18082 bin/llm-lan start NOMBRE_DEL_MODELO`. Conecta el cliente al proxy indicado por `status`. El reinicio conserva modelo y puertos e interrumpe las solicitudes activas.
+Sustituye `NOMBRE_DEL_MODELO` por un nombre disponible de llama.cpp. Puedes omitirlo si solo hay uno. El supervisor controla los procesos mediante un socket Unix local, usa loopback por defecto y controla únicamente sus propios procesos en este directorio. Si un puerto está ocupado, el inicio falla sin detener el servicio existente. Puedes elegir otros puertos con `LLAMA_PORT=18080 API_PORT=18082 bin/llm-lan start NOMBRE_DEL_MODELO`. Conecta el cliente al proxy indicado por `status`. El reinicio vuelve a cargar el modelo y conserva el proxy. Puede interrumpir solicitudes activas.
 
-En `status --json` (versión 1), `managed` contiene modelo y puertos o vale `null` sin sesión administrada. `services` muestra la salud observada. `engines --json` (versión 1) enumera las versiones CUDA locales en `cuda`. La conexión del motor por sí sola no acredita `SERVICE_READY`. Verifica también una inferencia por el proxy.
+En `status --json` (versión 2), `node` es el nombre configurado o `null`. `managed` vale `null` sin sesión administrada. Si existe, contiene `node`, `host`, puertos `backend` y `api`, el modelo o `null` en `model`, y dos booleanos, `proxy` para el proceso del proxy y `ready` para el arranque del motor. `services` resume el estado de la sesión o la consulta de salud local. `engines --json` (versión 1) enumera las versiones CUDA locales en `cuda`. La conexión del motor por sí sola no acredita `SERVICE_READY`. Verifica también una inferencia por el proxy.
 
 Durante la acción recuperas el terminal de texto y al finalizar pulsas Enter para volver. El proceso de compilación y el de operación son independientes. `make console-build` genera un único ejecutable para el sistema actual en `bin/llm-lan` y descarta los archivos intermedios. Para desarrollo incremental puedes usar Cargo directamente. Vuelve a ejecutar `make console-build` para actualizar el ejecutable instalado después de cambiar las fuentes Rust. `make console` no instala herramientas. Conserva el entorno Python y los scripts del proyecto.
 
@@ -281,3 +281,48 @@ Detén el proxy de `make api-bg` con `make stop-api`.
 
 Para repetir las pruebas HTTP sin cargar modelos, ejecuta `make console-build`
 y luego `LLM_LAN_BIN=bin/llm-lan .venv/bin/pytest -q tests/test_native_proxy.py`.
+
+## Identidad del nodo y control independiente
+
+Configura `LLM_LAN_NODE` en el archivo local `.env` antes de abrir la sesión.
+El nombre debe empezar por `llm-lan-`, tener como máximo 63 caracteres,
+usar minúsculas ASCII, números o guiones y terminar en letra o número.
+Elige un nombre distinto en cada equipo. La aplicación no comprueba si
+otra máquina ya usa el mismo nombre. `API_MODEL_ID` sigue identificando
+el modelo público que solicita el cliente.
+
+En scripts y agentes, añade `--node` al final de cada orden administrativa.
+El nombre se lee del archivo local. Una discrepancia o un nodo sin configurar
+rechazan la orden. Sin esa opción, el comando actúa en el directorio local.
+La verificación no impide ejecutar comandos del sistema fuera de la herramienta.
+Cierra la sesión con `stop` antes de cambiar el nombre, los puertos o las claves.
+Si ya cambiaste el nombre durante una sesión, restaura el anterior para detenerla.
+
+| Orden de `bin/llm-lan` | Efecto en la sesión Rust |
+|---|---|
+| `node` | Muestra la identidad local. |
+| `start MODELO` | Inicia motor y proxy, reutilizando el proxy administrado si existe. |
+| `proxy start` | Inicia el proxy en loopback. Puede esperar sin motor. |
+| `proxy start --lan` | Requiere una IP concreta en `API_HOST` y clave. Detén antes el proxy local con `proxy stop`. |
+| `model load MODELO` | Carga un modelo llama.cpp y conserva el estado del proxy. |
+| `model switch MODELO` | Verifica que el modelo figure como disponible antes de liberar el anterior. Si el nuevo motor falla, vuelve a cargar el anterior manualmente. |
+| `model unload` | Libera la memoria del motor sin cerrar el proxy. |
+| `restart` | Reinicia solo el motor con el mismo modelo. |
+| `proxy stop` | Detiene solo el proxy. |
+| `status` o `proxy status` | Informa sobre la sesión local. |
+| `stop` | Cierra ambos procesos administrados. |
+
+El proxy administrado acepta únicamente el motor que inicia el supervisor.
+Con el motor detenido o cargando, `/health` indica `degraded`,
+`/v1/models` muestra una lista vacía y las peticiones de inferencia reciben
+HTTP 503 con `Retry-After: 2`. Las peticiones en curso pueden interrumpirse
+durante un cambio. Para conectar con un motor externo ya activo, usa el
+proxy en primer plano con `bin/llm-lan proxy` o el flujo clásico de Make.
+No mezcles ambos supervisores en los mismos puertos.
+
+El proxy Rust ofrece `GET /v1/server` con la misma autenticación que
+`/v1/models`. El esquema 1 devuelve `schema_version`, `node` (cadena o
+`null`), `public_model` y `backend` (`up` o `down`). En modo administrado,
+`up` indica que el motor pasó la comprobación inicial y sigue en ejecución.
+Verifica la salud actual con `/health` y la respuesta final con una inferencia.
+La API HTTP no permite detener procesos.
