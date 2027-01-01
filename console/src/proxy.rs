@@ -507,6 +507,29 @@ async fn runtime(State(p): State<Shared>) -> Response {
             .iter()
             .find_map(|k| positive(&m[*k]))
             .unwrap_or(0);
+        if backend == "splash"
+            && m["owned_by"] == "splash"
+            && context > 0
+            && v["data"].as_array().is_some_and(|items| items.len() == 1)
+        {
+            if let Some(status) = p.get("/status").await {
+                let build = &status["identity"]["cache"]["build_id"];
+                let slots = positive(&status["memory_plan"]["budget"]["concurrent_requests"]);
+                if status["schema_version"] == 9
+                    && status["ready"] == true
+                    && status["maximum_context_tokens"] == context
+                    && slots.is_some()
+                    && build.as_str().is_some_and(|b| !b.trim().is_empty())
+                {
+                    return Json(json!({
+                        "schema_version":1,"status":"ok","backend":backend,"source":"/status",
+                        "identity_source":"splash_status_v9","model":id,"context":context,
+                        "slots":slots,"build_info":build,"model_path":null
+                    }))
+                    .into_response();
+                }
+            }
+        }
         if backend == "ollama" {
             if let Some(version) = p.get("/api/version").await {
                 if let Some(build) = version["version"].as_str() {

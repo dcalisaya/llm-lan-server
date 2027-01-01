@@ -87,7 +87,10 @@ Los criterios permanentes son las
       ventana en una ronda con entradas máximas de 63 288 y 127 520 tokens.
       La repetición reutilizó todos los tokens salvo uno en ambos casos.
 - [ ] Verificar arranque en frío, estabilidad en sesiones con herramientas,
-      otros motores y lectura de expertos desde SSD en Apple Silicon.
+      otros motores y tráfico físico de SSD en Apple Silicon.
+- [x] Preguntas 1 y 2. [Splash en Apple Silicon](laboratorio.md#ejemplo-con-expertos-en-archivos-en-apple-silicon)
+      verificó su identidad mediante el proxy y obtuvo 5/5 en 64K y 128K
+      con NemoChonk y 6G para expertos. Falta repetir con carga concurrente.
 - [x] Primera estimación de [residencia parcial y KV](operations.md#residencia-parcial-y-caché-kv)
       para la pregunta 1. En NemoChonk la tabla de tensores reproduce los
       22 224 MiB de expertos observados. Se contrastaron escenarios de 64K

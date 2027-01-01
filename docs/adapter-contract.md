@@ -88,11 +88,18 @@ opcionales. El historial antiguo se puede leer. Para mediciones nuevas el
 cliente exige `backend_local: true` en `/v1/server`, un modelo público único
 y coincidencia de `backend_model` con el modelo de `/runtime`. El motor y
 su compilación deben estar presentes. El proxy publica `identity_source`
-para distinguir dos fuentes admitidas.
+para distinguir tres fuentes admitidas.
 
 - `supervisor` vincula la sesión gestionada de llama.cpp con el PID observado
   y la compilación de `/props`. Por sí solo, un protocolo similar a llama.cpp
   en un servidor externo queda como `protocol_hint`.
+- `splash_status_v9` requiere `BACKEND=splash` en `logs/server.env`, un
+  único modelo con `owned_by=splash` y un `/status` de esquema 9 con
+  `ready=true`. El proxy contrasta la ventana del catálogo con
+  `maximum_context_tokens`, obtiene la concurrencia de
+  `memory_plan.budget.concurrent_requests` y usa `identity.cache.build_id`
+  como identificador de compilación. Es una identidad de caché declarada
+  por el motor. Registra también la versión comercial por separado.
 - `catalog_v1` admite un motor externo por la ruta de catálogo, sin `/props`.
   El servicio o su adaptador declara un único modelo en `GET /v1/models`
   con la extensión opcional `llm_lan`. Ejemplo de respuesta del motor.

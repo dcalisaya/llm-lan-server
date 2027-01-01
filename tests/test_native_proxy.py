@@ -27,6 +27,8 @@ class Backend(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/v1/models" and hasattr(self.server, "catalog"):
             self.reply({"data": self.server.catalog})
+        elif self.path == "/status" and hasattr(self.server, "splash"):
+            self.reply(self.server.splash)
         elif self.path == "/api/ps" and hasattr(self.server, "loaded"):
             self.reply({"models": self.server.loaded})
         elif self.path == "/api/version" and hasattr(self.server, "loaded"):
@@ -335,3 +337,25 @@ def test_ollama_api_remains_available_outside_benchmark(proxy, tmp_path):
     backend.requests = 0
     assert benchmark_cli(client, tmp_path, "--quick", ok=False) is None
     assert backend.requests == 0
+
+
+@pytest.mark.parametrize("proxy", [{"LLM_LAN_API_KEY": "test", "LLM_LAN_NODE": "llm-lan-test"}],
+                         indirect=True)
+def test_splash_status_identity(proxy, tmp_path):
+    client, backend = proxy
+    (tmp_path / "logs").mkdir(exist_ok=True)
+    (tmp_path / "logs/server.env").write_text("BACKEND=splash\n")
+    backend.catalog = [{"id": "active", "owned_by": "splash", "context_length": 131072}]
+    backend.splash = {
+        "schema_version": 9, "ready": True, "maximum_context_tokens": 131072,
+        "identity": {"cache": {"build_id": "src-test"}},
+        "memory_plan": {"budget": {"concurrent_requests": 1}},
+    }
+    identity = benchmark_cli(client, tmp_path, "--identify")
+    assert identity["source"] == "splash_status_v9" and identity["build"] == "src-test"
+    for key, value in [("ready", False), ("maximum_context_tokens", 4096),
+                       ("schema_version", 10), ("identity", {}), ("memory_plan", {})]:
+        original = backend.splash[key]
+        backend.splash[key] = value
+        assert benchmark_cli(client, tmp_path, "--identify", ok=False) is None
+        backend.splash[key] = original

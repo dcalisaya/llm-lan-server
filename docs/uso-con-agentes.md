@@ -140,7 +140,7 @@ referencias consultadas. Cada instalación debe confirmar su propia versión.
 | [TensorFold v1.5.2](https://github.com/ashhart/TensorFold/releases/tag/v1.5.2) y [FITQ](https://github.com/Morrowmake/fitq/releases/tag/v2.0.7) | FITQ identifica la cuantización. Para Qwen4 en NVIDIA, la [receta de Aktor](https://github.com/aktor-lab/Qwen4-TensorFold-FITQ/blob/main/ENGINE_PIN.json) fija su propia revisión de TensorFold. Registra esa revisión, el paquete y el modelo auxiliar si se usa. |
 | [Strata v0.2.48](https://github.com/Niko1221/Strata/releases/tag/v0.2.48) | Para [Qwen4](https://huggingface.co/strata-engine/Qwen4-35B-A3B-Strata), distingue Compact, Balanced y Ultra. Verifica la aceleración especulativa efectiva y el contexto sostenido en la GPU elegida. |
 | [Basalt v0.12.0](https://github.com/jesdga95/basalt/releases/tag/v0.12.0) | En Linux x86_64 comprueba primero los [requisitos de Blackwell](https://github.com/jesdga95/basalt#readme), la capacidad de cómputo y el modelo admitido. Saber que la tarjeta es NVIDIA resulta insuficiente. |
-| [Splash 1.9.3](https://github.com/incoai/splash/releases/tag/1.9.3) | Evalúalo en Apple Silicon mediante la [ruta clásica](operations.md). El control de carga de la consola Rust sigue limitado a llama.cpp. |
+| [Splash 1.9.3](https://github.com/incoai/splash/releases/tag/1.9.3) | En Apple Silicon verifica el motor externo con `benchmark --identify` y el [proxy Rust](adapter-contract.md#identidad-de-medición-en-el-proxy-rust). El control de carga de la consola Rust sigue limitado a llama.cpp. |
 
 TensorFold, Strata y Basalt quedan como candidatos de evaluación externa.
 Antes de atribuirles un informe, verifica el [contrato del adaptador](adapter-contract.md),

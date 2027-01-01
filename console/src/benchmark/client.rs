@@ -182,6 +182,13 @@ impl Proxy {
         }
         match (self.pid.is_some(), source.as_str()) {
             (true, "supervisor") if engine == "llama.cpp" => {}
+            (false, "splash_status_v9")
+                if engine == "splash"
+                    && entry["owned_by"] == "splash"
+                    && runtime["source"] == "/status"
+                    && runtime["context"].as_u64().is_some_and(|n| n > 0)
+                    && runtime["slots"].as_u64().is_some_and(|n| n > 0)
+                    && entry["context_length"] == runtime["context"] => {}
             (false, "catalog_v1") => {
                 let info = &entry["llm_lan"];
                 if info["schema_version"] != 1

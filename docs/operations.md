@@ -537,6 +537,26 @@ otra variante.
 
 ### Medir motores externos
 
+En Apple Silicon puedes medir Splash 1.9.3 ya iniciado con el proxy Rust
+local. El lanzador debe identificar el motor con `BACKEND=splash` en
+`logs/server.env` del directorio de trabajo del proxy. Comprueba que
+`LLAMA_PORT` apunte al puerto del motor y `API_PORT` al del proxy.
+Usa un directorio aislado para las pruebas y evita modificar una sesión
+activa. La consola identifica la compilación mediante
+[`splash_status_v9`](adapter-contract.md#identidad-de-medición-en-el-proxy-rust).
+Si falla la identificación, revisa el catálogo, la versión del esquema de
+estado y la ventana efectiva antes de enviar una carga larga.
+
+Para interpretar la memoria del Mac registra la presión antes de cargar,
+después del calentamiento y durante la inferencia. Observa la variación del
+swap. Si Splash pausa el crecimiento por presión, reduce la residencia de
+expertos y repite la comprobación. Conserva el límite solicitado y la
+cantidad efectiva que el motor asignó a los expertos. El pico de
+`memory_actual.peak_bytes` que declara Splash mide asignaciones del
+dispositivo desde el arranque. Los contadores `streamed_experts` incluyen
+lecturas que macOS puede atender desde caché. Para atribuir tráfico físico
+al SSD se necesita instrumentación adicional.
+
 Ejecuta la consola en el nodo del motor, con el proxy Rust actualizado.
 Para un motor ya activo en loopback, la ruta independiente
 `bin/llm-lan proxy` usa `LLAMA_HOST` y `LLAMA_PORT`. Selecciona un puerto

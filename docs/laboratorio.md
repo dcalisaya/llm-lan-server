@@ -241,6 +241,33 @@ reutilizó todos salvo uno. Esta ronda ilustra cuánto cambia la espera al
 repetir un prefijo. Queda por medir el arranque en frío y la variación
 entre sesiones.
 
+### Ejemplo con expertos en archivos en Apple Silicon
+
+En un M4 Max de 36 GiB, Splash 1.9.3 cargó NemoChonk 95B-A7B UD-IQ2_XXS
+con DFlash2, KV INT8, una secuencia y ventana de 128K. Con 12G para
+expertos, el motor avisó de presión y pausó el crecimiento tras calentar.
+Se reinició con 6G para expertos, equivalentes a 3525 ranuras de 14 336
+y 5542 MiB efectivos. El límite solicitado de 28G quedó en 27,1 GiB.
+Se reservaron 1024 tokens de salida en ambas pruebas.
+
+| Objetivo | Entrada inicial | Primer texto | Repetición | Aciertos | Pico del dispositivo |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 64K | 63 204 | 67,85 s | 2,44 s | 5/5 | 10,76 GiB |
+| 128K | 127 436 | 141,23 s | 2,42 s | 5/5 | 11,48 GiB |
+
+Las primeras entradas registraron cero tokens reutilizados. Las repeticiones
+reutilizaron 63 200 y 127 424 tokens. El motor ya estaba caliente.
+Las 114 muestras tomadas cada dos segundos desde la primera entrada larga
+mostraron presión normal y swap estable. El pico informado por Splash es
+acumulativo desde el arranque y cubre asignaciones del dispositivo.
+Falta medir el pico total del proceso para contrastar el presupuesto.
+
+Los contadores de lecturas de expertos sumaron 145,8 GiB hasta el final
+de 64K y otros 200,0 GiB durante la prueba de 128K, incluidas las
+calibraciones. El volumen físico leído del SSD queda indeterminado.
+Una ronda de recuperación sintética deja pendientes sesiones con herramientas
+y solicitudes simultáneas.
+
 ### Cómo leer la evidencia
 
 Distingue el máximo declarado por la arquitectura, la ventana configurada,
