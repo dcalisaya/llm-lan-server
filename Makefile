@@ -37,7 +37,7 @@ splash-bg: ## Start Splash as the inference backend behind the LLM LAN Server AP
 mirai-bg: ## Start mirai (uzu) as the inference backend behind the LLM LAN Server API
 	@MIRAI_MODEL="$(MIRAI_MODEL)" MIRAI_SERVED_MODEL_NAME="$(MIRAI_SERVED_MODEL_NAME)" MIRAI_CONTEXT_PROFILE="$(MIRAI_CONTEXT_PROFILE)" bash scripts/start-mirai-bg.sh
 
-ollama-bg: ## Start Ollama as the inference backend behind the LLM LAN Server API (console route; never downloads weights)
+ollama-bg: # Compatibility entry point for existing API consumers
 	@MODEL_NAME="$(MODEL)" LLAMA_PORT="$(LLAMA_PORT)" bash scripts/start-ollama-bg.sh
 
 models: ## List configured models and local availability

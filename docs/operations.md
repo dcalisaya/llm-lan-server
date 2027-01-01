@@ -62,15 +62,11 @@ Antes de incorporar Windows nativo hará falta (ADR-001 D2):
 
 llama.cpp es el motor base en v1. Splash y mirai/uzu pueden seguir usándose cuando estén instalados en Apple Silicon, pero su soporte no cambia el contrato público del proxy.
 
-Política de esta etapa: todos los motores se operan por consola (CLI y su daemon), sin dependencia de aplicaciones de escritorio. En macOS la ruta soportada es Homebrew + comandos (`ollama serve` para Ollama); la App de macOS no es requisito ni ruta de operación —si alguien ya la tiene instalada, la CLI sigue siendo la superficie que usa el repositorio—.
-
-El contrato de adaptador está definido y `OllamaAdapter` está implementado y validado contra un daemon real (Ollama 0.40.26, macOS; detalles en [adapter-contract.md](adapter-contract.md)). La operación es por consola (`brew install ollama` + `ollama serve`), sin dependencia de la App de macOS. Las tres fricciones que ADR-001 D3 exigía resolver están resueltas a nivel de adaptador. La exposición operativa (aprobada como D-P0.3) está implementada y validada: etiqueta correcta de `/runtime` vía el estado `BACKEND`, y `start-ollama-bg.sh` / `make ollama-bg` con ownership del daemon; la opción de onboarding queda aplazada hasta que el piloto demande un segundo motor.
-
-Uso: `make ollama-bg` (o `LLAMA_PORT=8083 MODEL_NAME=qwen3:0.6b bash scripts/start-ollama-bg.sh`). El daemon se enlaza donde el resto de la pila espera el backend (`LLAMA_HOST:LLAMA_PORT` vía `OLLAMA_HOST`), por lo que proxy, smoke y status funcionan sin configuración extra. El modelo debe existir en la biblioteca local (`ollama list`); el repositorio nunca descarga pesos — si falta, reporta `ollama pull <modelo>`. Ollama carga el modelo en la primera petición (`/runtime` responde 503 hasta entonces, honestamente). Parada con `stop-server.sh` (ownership del daemon):
-
-- Puede tener varios modelos instalados; el contrato identifica cuál está cargado vía `/api/ps` (con cero o varios cargados, el enrutamiento se niega a adivinar).
-- No implementa el endpoint `/props` de llama.cpp; el contexto efectivo sale de `/api/ps` (respaldo `/api/show`) o se declara no disponible.
-- Tiene su propio registro y ciclo de vida de modelos (`ollama pull`/`rm`); el repositorio no finge usar `config/models.yaml` ni descarga pesos.
+El flujo de evaluación prioriza motores que permiten identificar la variante
+y controlar la configuración de ejecución. Ollama queda como
+[API externa de compatibilidad](adapter-contract.md#compatibilidad-con-la-api-de-ollama).
+Los informes anteriores siguen disponibles en `benchmark --history`. Se
+excluyen del perfil y de ambas comparaciones.
 
 Se descartan para v1: **vLLM** (su ruta óptima es CUDA/Linux y eleva los requisitos de instalación para los perfiles de 8–16 GiB), **SGLang** (pila de serving orientada a GPUs que no aporta al onboarding local de bajo consumo), **LM Studio** (aplicación de escritorio con ciclo de vida propio; incumple la política de consola) y **candle** (biblioteca, no motor HTTP intercambiable).
 
@@ -450,7 +446,7 @@ El benchmark nunca administra el proceso externo.
 La comparación entre motores exige nodo, modelo interno, contexto, ranuras,
 plataforma, arquitectura, memoria total y dispositivo detectado coincidentes.
 Exige fuentes y versiones registradas, y que ambos digest coincidan si existen.
-Los informes sin ranuras conocidas, incluidos los actuales de Ollama, quedan
+Los informes sin ranuras conocidas quedan
 fuera de esta comparación. `--compare` conserva la comparación general por
 carga. Revisa cuantización, plantilla, caché y actividad ajena antes de
 atribuir diferencias a un motor. El mismo ID puede designar pesos distintos.

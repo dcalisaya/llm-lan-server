@@ -37,6 +37,11 @@ como fuente opcional de metadatos está sin implementar y se rige por
 
 ## Usuarios y alcance
 
+La evaluación prioriza motores con artefactos identificables y parámetros
+de ejecución reproducibles. Los servicios que administran su propia
+biblioteca, como Ollama, pueden conservar una integración de API independiente
+del descubrimiento predeterminado, la viabilidad y la medición.
+
 Personas y pequeños equipos con equipos modestos: GPU discreta de
 8–32 GiB de VRAM nominal, Apple Silicon con memoria unificada y equipos
 CPU-only. Son tramos de priorización de validación, no requisitos ni

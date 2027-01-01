@@ -172,6 +172,7 @@ impl Proxy {
             ));
         }
         let engine = required(&runtime, "backend")?;
+        super::evaluation_engine(&engine)?;
         let build = required(&runtime, "build_info")?;
         let source = required(&runtime, "identity_source")?;
         if engine.eq_ignore_ascii_case(&build) {
@@ -179,7 +180,6 @@ impl Proxy {
                 "Falta una versión diferenciada del motor.",
             ));
         }
-        let mut digest = None;
         match (self.pid.is_some(), source.as_str()) {
             (true, "supervisor") if engine == "llama.cpp" => {}
             (false, "catalog_v1") => {
@@ -198,9 +198,6 @@ impl Proxy {
                     ));
                 }
             }
-            (false, "ollama_api") if engine == "ollama" => {
-                digest = Some(required(&runtime, "digest")?);
-            }
             _ => {
                 return Err(io::Error::other(
                     "Identidad del motor sin verificar. Se cancela la medición.",
@@ -214,7 +211,7 @@ impl Proxy {
             engine,
             build: Some(build),
             source: Some(source),
-            digest,
+            digest: None,
             context: runtime["context"].as_u64().filter(|v| *v > 0),
             slots: runtime["slots"].as_u64().filter(|v| *v > 0),
         })

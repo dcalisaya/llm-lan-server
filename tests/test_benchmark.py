@@ -244,3 +244,21 @@ def test_check_target_without_generating_load(service):
         assert run("--quick", flag, "wrong", ok=False) is None
     assert run("--identify", "--quick", ok=False) is None
     assert server.count == 0 and run("--history") == []
+
+
+def test_external_api_history_is_readable_but_not_ranked(service, tmp_path):
+    server, run = service
+    server.engine = "Ollama"
+    assert run("--quick", ok=False) is None
+    assert run("--profile", "demo", "--engine", "ollama", "--task", "coding",
+               "--variant", "demo", ok=False) is None
+    assert server.count == 0
+    server.engine = "test-engine"
+    report = run("--quick", "--role", "coding")
+    report["identity"]["engine"] = "ollama"
+    folder = tmp_path / "experiments/benchmarks"
+    (folder / "old.json").write_text(json.dumps(report))
+    assert len(run("--history")) == 2
+    assert run("--compare", ok=False) is None
+    assert run("--compare-engines", ok=False) is None
+    assert len(run("--profile", "served")["local_reports"]) == 1

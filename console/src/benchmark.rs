@@ -59,6 +59,12 @@ struct Options {
 fn invalid(msg: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidInput, msg)
 }
+fn evaluation_engine(name: &str) -> io::Result<()> {
+    if name.eq_ignore_ascii_case("ollama") {
+        return Err(invalid("Ollama se conserva como API externa. Queda fuera de la evaluación de motores de llm-lan."));
+    }
+    Ok(())
+}
 fn parse(args: Vec<String>) -> io::Result<Options> {
     let mut options = Options {
         node: None,
@@ -151,6 +157,9 @@ fn parse(args: Vec<String>) -> io::Result<Options> {
         || options.compare && options.history
     {
         return Err(invalid(HELP));
+    }
+    if let Some(engine) = &options.engine {
+        evaluation_engine(engine)?;
     }
     Ok(options)
 }
@@ -408,7 +417,7 @@ fn history(options: &Options) -> io::Result<()> {
         if options.compare { 2 } else { 20 },
         options.compare,
         options.engines,
-        |_| true,
+        |r| !options.compare || evaluation_engine(&r.identity.engine).is_ok(),
     )?;
     if options.engines && reports.len() < 2 {
         return Err(invalid("Sin pareja para el último informe. Se requieren motores distintos con identidad, nodo, equipo, modelo, contexto y carga comparables."));

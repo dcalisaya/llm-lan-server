@@ -6,7 +6,6 @@ use std::{env, fs, io, net::TcpStream, os::unix::fs::PermissionsExt, path::Path,
 const NAMES: &[&str] = &[
     "llama-server",
     "llama-omni-server",
-    "ollama",
     "splash",
     "mirai",
     "strata",

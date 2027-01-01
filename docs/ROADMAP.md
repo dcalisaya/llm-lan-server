@@ -15,9 +15,8 @@ Los criterios permanentes son las
 - Resolvedor compartido de llama.cpp (entorno → registro → `PATH` →
   build local → compilar como último recurso); Metal, CPU y CUDA opt-in.
 - Contrato de adaptadores v1 (`docs/adapter-contract.md`) para
-  llama.cpp, Splash, mirai y Ollama; Ollama validado con daemon real
-  (0.40.26) y exposición operativa (`make ollama-bg`); su onboarding
-  sigue aplazado.
+  llama.cpp, Splash y mirai. La API de Ollama se conserva por compatibilidad
+  fuera del flujo de evaluación.
 - Recomendador Rust (esquema v1, perfiles de 8, 12, 16 y 32+ GiB de
   memoria del sistema) y Lab local con distinción detectado/supuesto.
 - Asistente de configuración y `scripts/install.sh` con preflight de
@@ -63,14 +62,11 @@ Los criterios permanentes son las
       por cambio de compilación y la selección de contextos equivalentes.
       En la validación real de la pregunta 2 (revisión `a59b47f`), llama.cpp
       sirvió tareas de programación y asistencia en Apple Silicon y Linux CUDA.
-      Ollama externo y llama.cpp leyeron el mismo GGUF de Qwen3 0.6B en
-      Apple Silicon con contexto 4096, concurrencia 1 y límite de salida 2048.
-      La comparación estricta rechazó la pareja por ranuras desconocidas y
-      ausencia de un identificador de pesos comparable. Una respuesta de
-      Ollama se truncó. Una ronda por rol no permite recomendar motor.
-- [ ] Mostrar por qué se descarta cada pareja. Distinguir el identificador
-      del paquete de la huella de los pesos y registrar plantilla y política
-      de razonamiento. Validar la equivalencia antes de repetir las rondas.
+      El ensayo histórico con una API externa reveló que compartir pesos
+      no asegura que se conozcan las ranuras ni la plantilla efectiva.
+- [ ] Validar dos motores con el mismo GGUF y parámetros reproducibles.
+      Mostrar por qué se descarta cada pareja y registrar la plantilla y
+      la política de razonamiento antes de comparar resultados.
 
 **Otros pendientes**
 

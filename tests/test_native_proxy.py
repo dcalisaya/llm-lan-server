@@ -321,7 +321,7 @@ def test_external_measurement_and_comparison(proxy, tmp_path):
 
 @pytest.mark.parametrize("proxy", [{"LLM_LAN_API_KEY": "test", "LLM_LAN_NODE": "llm-lan-test"}],
                          indirect=True)
-def test_ollama_requires_live_version_and_digest(proxy, tmp_path):
+def test_ollama_api_remains_available_outside_benchmark(proxy, tmp_path):
     client, backend = proxy
     (tmp_path / "logs").mkdir(exist_ok=True)
     (tmp_path / "logs/server.env").write_text("BACKEND=ollama\n")
@@ -329,6 +329,9 @@ def test_ollama_requires_live_version_and_digest(proxy, tmp_path):
     backend.loaded = [{"name": "active", "context_length": 4096}]
     assert benchmark_cli(client, tmp_path, "--identify", ok=False) is None
     backend.loaded[0]["digest"] = "fixture-digest"
-    identity = benchmark_cli(client, tmp_path, "--identify")
-    assert identity["engine"] == "ollama" and identity["build"] == "1.2.3"
-    assert identity["digest"] == "fixture-digest"
+    client.headers["authorization"] = "Bearer test"
+    runtime = client.get("/runtime").json()
+    assert runtime["backend"] == "ollama" and runtime["build_info"] == "1.2.3"
+    backend.requests = 0
+    assert benchmark_cli(client, tmp_path, "--quick", ok=False) is None
+    assert backend.requests == 0

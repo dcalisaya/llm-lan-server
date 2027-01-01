@@ -333,7 +333,9 @@ fn profile(
         online(id, &mut card)?
     }
     let aliases = matches_local(id, &card)?;
-    let history = reports(20, false, false, |r| aliases.contains(&r.identity.model))?;
+    let history = reports(20, false, false, |r| {
+        super::evaluation_engine(&r.identity.engine).is_ok() && aliases.contains(&r.identity.model)
+    })?;
     let local: Vec<_> = history
         .iter()
         .map(|r| {

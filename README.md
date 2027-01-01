@@ -30,7 +30,7 @@ viabilidad y medición por tarea.
 | --- | --- |
 | Proxy OpenAI-compatible (Rust integrado; Python como respaldo) | Implementado y probado |
 | Motor base llama.cpp (Metal / CPU / CUDA opt-in) | Implementado; línea base CUDA validada en RTX 5070 Ti |
-| Motores opcionales Ollama, Splash, mirai | Implementados vía contrato de adaptadores; Ollama validado con daemon real; onboarding de estos motores no ofrecido |
+| Motores opcionales Splash y mirai | Adaptadores disponibles sin incorporación guiada |
 | Recomendador Rust y Lab local | Implementados; las cifras son estimaciones |
 | Instalador `scripts/install.sh` (preflight de solo lectura, `--check`, `--proxy-only`) | Implementado; validado en Apple Silicon. Instalaciones limpias de Linux CPU y Apple Silicon dedicadas pendientes |
 | Asistente guiado `scripts/assistant.py` | Implementado |

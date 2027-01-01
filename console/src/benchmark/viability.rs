@@ -22,6 +22,7 @@ impl Request {
                 .ok_or_else(|| invalid(HELP))
         };
         let engine = take("--engine")?;
+        super::evaluation_engine(&engine)?;
         let variant = take("--variant")?;
         let task = take("--task")?;
         let device = args.remove("--device").unwrap_or_else(|| "ram".into());
